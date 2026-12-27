@@ -1,37 +1,28 @@
-# Physics-Aware VLM Packing (`vlm-packing`)
+# Physics-Aware VLM Packing
 
-> **Status:** ✅ V1 to V5 done
+A simulated robot arm packs groceries into a soft bag without crushing the eggs. Gemini picks the packing order, a physics check can refuse it, and a force monitor stops the arm when something breaks.
 
-**Goal:** Pure-simulation fragile, mixed-material robotic packing into a non-rigid polybag proxy in MuJoCo, combining semantic sequencing with deterministic physics gating and compliant control.
+![Demo: inputs, Gemini's two plans, packing and lift](media/demo.gif)
 
-## Problem
+[Watch the full video](media/demo.mp4) · [How the code fits together](docs/ARCHITECTURE.md) · [Why it was built this way](docs/decisions)
 
-Packing mixed-fragility items (eggs, tomatoes, onions, toilet paper, sealed cans) into a flexible bag requires balancing packing density against breakage, bruising, rolling, and cinching shear. Vision-only ordering misses internal contact loads once items enter the bag, while naive binary "fragile vs. non-fragile" rules leave density and stability on the table.
+**Status:** finished. Everything runs in MuJoCo; there is no real robot.
 
-## Planned approach
+## The problem
 
-Separate high-level semantic planning (two-phase Scan & Wait via cached/live Gemini plans or deterministic baselines) from a pure-Python `PhysicsJudge` (`evaluate_plan()` pre-motion gate + `step_monitor()` windowed contact tripwire), a deterministic 3D slot placer, and a scripted 3-finger admittance grasp baseline in MuJoCo (with an optional timeboxed RL upgrade after the baseline passes).
+Heavy things go at the bottom, but a full order of cans, onions, tomatoes, toilet paper and eggs doesn't always fit that way. Once an item is in the bag, no camera sees it any more, so the robot can't look whether the egg is still whole. A plain "fragile: yes or no" label doesn't say how much weight an item can carry either.
 
-## Names
+## How it works
 
-| Item | Name |
-|---|---|
-| **Project folder / short name / container** | `vlm-packing` |
-| **Container image (long name)** | `physics-aware-vlm-packing` |
-| **Python package** | `packing` |
-
-## Roadmap
-
-- [x] Step 0: Project template, lightweight Python 3.12 + MuJoCo devcontainer, private brief and step log
-- [x] V1: Pure-Python `PhysicsJudge`, schema, 3D slot placer, planner interfaces, `VETO` cascade, unit tests
-- [x] V2: MuJoCo scene, contact-solver sweep, 6D wrench sensor adapter, scripted 3-finger grasp baseline (+ optional timeboxed RL)
-- [x] V3: Polybag proxy XML, rigid neck handle, active compliant lift
-- [x] V4: Staging-only occlusion enforcement, instant emergency halt, forced-failure fault-isolation suite
-- [x] V5: Cached Gemini JSON plans, fixed-seed randomized 5-item benchmark scoreboard and summary plot
+1. **Look.** The planner gets a picture of the table and a list of items with estimated masses and force limits.
+2. **Plan.** Gemini returns a packing order and its reason. Two simple rule-based planners do the same job for comparison.
+3. **Check.** A placer finds a free spot for each item, and `PhysicsJudge` estimates whether the placement would crush, tip or drop something. If an item doesn't fit, Gemini hears which one and plans again, at most twice, before the arm moves.
+4. **Pack.** A UR5e arm with a three-finger gripper follows a scripted grasp. `PhysicsJudge` reads the contact forces in every physics step and halts the arm if an item breaks.
+5. **Lift.** The arm lifts the full bag by its handle and gives way when the pull gets too strong.
 
 ## Results
 
-First run of the benchmark in MuJoCo: 8 different five-item orders, one table layout each. That is too few to rank the systems, so read it as a first look.
+Each system packed the same 8 orders of five items in MuJoCo.
 
 | System | Complete orders | Broken items | Orders with a warning |
 |---|---:|---:|---:|
@@ -39,73 +30,73 @@ First run of the benchmark in MuJoCo: 8 different five-item orders, one table la
 | Binary-Fragile | 6 of 8 | 0 | 1 |
 | Rule-Based + PhysicsJudge | 5 of 8 | 0 | 1 |
 | Gemini | 5 of 8 | 0 | 1 |
-| Gemini + PhysicsJudge, up to 2 re-plans | 8 of 8 | 0 | 1 |
+| Gemini + PhysicsJudge, up to 2 re-plans | **8 of 8** | 0 | 1 |
 
-- Every incomplete order failed for the same reason: the last item no longer fitted into the bag.
-- Gemini's first plans did no better than the simple rules. The gain came from telling it which item did not fit and letting it plan again. Only this row may plan again.
-- No system broke anything, so this run does not show yet that PhysicsJudge prevents breakage.
+Every incomplete order failed because the last item no longer fitted into the bag. Gemini's first plans did no better than sorting by weight. Telling it which item was left out, and letting it plan again, fixed all three failed orders.
 
-![Scoreboard of the first run](results/smoke/scoreboard.svg)
+Read these numbers with care:
 
-## Tech stack
+- Eight orders are too few to rank the systems.
+- Only the last system may re-plan, so the table can't separate Gemini's part from the effect of a second try.
+- Nothing broke in any system, so this run doesn't show that `PhysicsJudge` prevents breakage.
+- Item weights, sizes and force limits are estimates, not measurements.
 
-Python 3.12 (`python:3.12-slim` in Docker) · MuJoCo · NumPy · PyYAML · pytest
+I also trained a grasp policy with reinforcement learning. Over 200 grasps it lost to the script, so the script stayed.
 
-## How to run
+| Grasp | Success | Broken | With a warning |
+|---|---:|---:|---:|
+| Script | 96% | 3% | 2.5% |
+| Trained policy | 95% | 4% | 25% |
 
-Open the project folder in VS Code and click **Reopen in Container**. Then, in the VS Code terminal:
+The benchmark plot is in [results/smoke](results/smoke/scoreboard.md).
 
-```bash
-pytest                                                                  # all tests
-PYTHONPATH=src python3 scripts/dry_run.py --planner rule --seed 1       # plan one order, heaviest first
-PYTHONPATH=src python3 scripts/dry_run.py --planner cached --seed 1     # same items, plan read from a JSON file
-PYTHONPATH=src python3 scripts/check_order.py                           # does packing order change breakage?
-```
+## Run it
 
-Version 2, in MuJoCo (the arm meshes need `git lfs pull` once):
+You need Docker Desktop, VS Code with the Dev Containers extension, and Git LFS. The container asks for an NVIDIA GPU; without one, delete the `--gpus=all` line in `.devcontainer/devcontainer.json`. You don't need an API key, because Gemini's answers are stored in `plans/cached_gemini/`.
 
-```bash
-PYTHONPATH=src python3 scripts/sweep_solver.py                          # are contact forces trustworthy?
-PYTHONPATH=src python3 scripts/check_stacks.py                          # which stacks really stay up?
-PYTHONPATH=src python3 scripts/evaluate_grasp.py                        # scripted grasp, per item class
-PYTHONPATH=src python3 scripts/run_packing.py --view                    # pack one order, live window
-PYTHONPATH=src python3 scripts/train_grasp.py                           # train the grasp policy (PyTorch)
-PYTHONPATH=src python3 scripts/evaluate_grasp.py --policy runs/grasp/best.pt
-```
-
-Version 3, the polybag and the lift:
+1. Clone the repo and run `git lfs pull` in it to get the arm meshes.
+2. Open the folder in VS Code and click **Reopen in Container**.
+3. In the container terminal, pack one order and watch it live:
 
 ```bash
-PYTHONPATH=src python3 scripts/run_lift.py --viewer                     # lift the packed bag, no arm
-PYTHONPATH=src python3 scripts/run_lift.py --squeeze 3                  # forced cinch: does it give way?
-PYTHONPATH=src python3 scripts/run_lift.py --arm --viewer               # the arm lifts the bag
-PYTHONPATH=src python3 scripts/run_packing.py --planner binary --view   # pack one order, then lift it
+export PYTHONPATH=src
+python3 scripts/run_packing.py --planner binary --view
 ```
 
-Version 4, the emergency halt and the forced failures:
+4. Run the tests and the small benchmark:
 
 ```bash
-PYTHONPATH=src python3 scripts/run_forced_failures.py --seed 0          # break items on purpose: is the right one blamed?
+pytest
+python3 scripts/run_benchmark.py --smoke
 ```
 
-After a rupture, `run_packing.py` writes what broke, when and by how much to `runs/halt_report.json`.
+`python3 scripts/run_benchmark.py` without `--smoke` runs all 200 episodes, which takes about 40 minutes on an 8-core laptop.
 
-Version 5, the benchmark. Every system packs the same fixed-seed orders, and the plans of Gemini are read from `plans/cached_gemini/`, so it needs no API key and no internet:
+### Other scripts
+
+| Command | What it answers |
+|---|---|
+| `python3 scripts/dry_run.py --planner rule --seed 1` | What would the plan be, without simulation? |
+| `python3 scripts/check_order.py` | Does the packing order change what breaks? |
+| `python3 scripts/check_stacks.py` | Which stacks stay up? |
+| `python3 scripts/sweep_solver.py` | Can the simulated contact forces be trusted? |
+| `python3 scripts/evaluate_grasp.py` | How often does the grasp work, per item? |
+| `python3 scripts/train_grasp.py` | Trains the grasp policy; test it with `evaluate_grasp.py --policy runs/grasp/best.pt` |
+| `python3 scripts/run_lift.py --viewer` | How does the bag lift behave? Add `--arm` for the arm, or `--squeeze 3` to pinch the bag |
+| `python3 scripts/run_forced_failures.py` | Is the right item blamed when something breaks? |
+
+### New Gemini plans
+
+You need these only if you change the orders. Put `GEMINI_API_KEY=...` into a file named `.env`, which Git ignores, and run:
 
 ```bash
-PYTHONPATH=src python3 scripts/run_benchmark.py --executor standin --smoke   # pipeline check with made-up physics, not a result
-PYTHONPATH=src python3 scripts/run_benchmark.py --smoke                      # MuJoCo, one layout per order
-PYTHONPATH=src python3 scripts/run_benchmark.py                              # full run, writes results/scoreboard.{csv,md,svg}
+MUJOCO_GL=egl python3 scripts/record_gemini_plans.py
 ```
 
-New plans are needed only when the orders change. Put `GEMINI_API_KEY=...` into `.env` (Git ignores it), then:
+## Built with
 
-```bash
-MUJOCO_GL=egl PYTHONPATH=src python3 scripts/record_gemini_plans.py
-```
+Python 3.12, MuJoCo, NumPy, PyTorch (only for the trained policy), pytest and Docker.
 
-The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
+The arm model is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie), commit `fb36886`, under [its own licence](src/packing/sim/assets/ur5e/LICENSE). The rest of the code is under the [MIT licence](LICENSE).
 
-One JSON plan in `plans/cached_gemini/` is a handwritten example from V1 and is marked so; the others are real Gemini answers. Item sizes, weights and force limits in `params.yaml` are estimates, not measurements.
-
-<!-- End of project: add the demo GIF and a link to docs/ARCHITECTURE.md -->
+One stored plan, for the order with one item of each kind, was written by hand and says so in the file. The benchmark doesn't use it.
