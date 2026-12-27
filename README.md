@@ -23,9 +23,9 @@ Separate high-level semantic planning (two-phase Scan & Wait via cached/live Gem
 ## Roadmap
 
 - [x] Step 0: Project template, lightweight Python 3.12 + MuJoCo devcontainer, private brief and step log
-- [ ] V1: Pure-Python `PhysicsJudge`, schema, 3D slot placer, planner interfaces, `VETO` cascade, unit tests
-- [ ] V2: MuJoCo scene, contact-solver sweep, 6D wrench sensor adapter, scripted 3-finger grasp baseline (+ optional timeboxed RL)
-- [ ] V3: Polybag proxy XML, rigid neck handle, active compliant lift
+- [x] V1: Pure-Python `PhysicsJudge`, schema, 3D slot placer, planner interfaces, `VETO` cascade, unit tests
+- [x] V2: MuJoCo scene, contact-solver sweep, 6D wrench sensor adapter, scripted 3-finger grasp baseline (+ optional timeboxed RL)
+- [x] V3: Polybag proxy XML, rigid neck handle, active compliant lift
 - [ ] V4: Staging-only occlusion enforcement, instant emergency halt, forced-failure fault-isolation suite
 - [ ] V5: Cached Gemini JSON plans, fixed-seed randomized 5-item benchmark scoreboard and summary plot
 
@@ -66,6 +66,6 @@ PYTHONPATH=src python3 scripts/run_packing.py --planner binary --view   # pack o
 
 The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
 
-The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates until V2 calibrates them.
+The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates, not measurements.
 
 <!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->
