@@ -6,6 +6,7 @@ Core:  none
 Shell: main
 Note:  The only script that needs the API key and internet. Answers that are already stored are
        not asked again, so after an error, such as a rate limit, just run it again.
+       PICTURE_DIR gets copies of the pictures Gemini sees, so people can check them.
 """
 
 from pathlib import Path
@@ -22,7 +23,6 @@ from packing.schema import load_params
 ROOT = Path(__file__).parents[1]
 PARAMS_PATH = ROOT / "params.yaml"
 PLAN_DIR = ROOT / "plans" / "cached_gemini"
-# copies of the pictures Gemini gets, so people can check them
 PICTURE_DIR = ROOT / "runs" / "staging"
 
 

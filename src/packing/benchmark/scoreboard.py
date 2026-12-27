@@ -3,6 +3,7 @@ scoreboard.py
 What:  Turns episode results into the benchmark table (CSV, Markdown) and its summary plot (SVG).
 Core:  incomplete_causes, score, to_csv, to_markdown, to_svg
 Shell: write_scoreboard
+Units: the SVG layout constants, WIDTH to SMALL_SIZE, are in px.
 """
 
 import csv
@@ -48,7 +49,6 @@ PERCENT_PANELS = {
     "Density %": "packing_density_pct",
 }
 
-# --- SVG layout in px ---
 WIDTH = 970
 MARGIN = 24
 NAME_WIDTH = 292
@@ -73,7 +73,6 @@ NAME_SIZE = 13
 SMALL_SIZE = 12
 FALLBACK_SCALE = 1.0
 
-# --- SVG colors ---
 SURFACE = "#ffffff"
 INK = "#191919"
 INK_SECONDARY = "#666666"
@@ -85,7 +84,10 @@ FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 @dataclass(frozen=True)
 class ScoreRow:
-    """One system. Density and time are None if no order was completed; replans is a total."""
+    """
+    One system. Density and time are None if no order was completed; replans is a total.
+    incomplete_causes: cause and number of incomplete orders, most frequent first.
+    """
 
     system: str
     episodes: int
@@ -95,7 +97,6 @@ class ScoreRow:
     packing_density_pct: float | None
     cycle_time_s: float | None
     replans: int
-    # cause and number of incomplete orders, most frequent first
     incomplete_causes: str = ""
 
 

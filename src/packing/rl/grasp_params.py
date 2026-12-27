@@ -36,6 +36,14 @@ class GraspEnvParams:
     penalty_action: float
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Rejects settings that would break the training task.
+        Input:      None; reads the fields.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    ValueError if policy_dt_s, max_steps or accuracy_scale_m is not positive, or if
+                    max_grip_change is outside [0, 1).
+        """
         # CONTRACT
         if min(self.policy_dt_s, self.max_steps, self.accuracy_scale_m) <= 0:
             raise ValueError("policy_dt_s, max_steps and accuracy_scale_m must be positive")

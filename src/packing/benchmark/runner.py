@@ -3,6 +3,8 @@ runner.py
 What:  Runs every benchmark system on the same episodes and collects one score row per system.
 Core:  choose_systems, _story
 Shell: plans_recorded, play, run_systems (simulated episodes run in parallel processes)
+Note:  an ExecutorFactory takes params, the episode, the judge with the true limits and a policy
+       file or None, and returns the executor for that episode.
 """
 
 import multiprocessing
@@ -25,21 +27,22 @@ from packing.planners.gemini import GeminiPlanner
 from packing.planners.rule_based import RuleBasedPlanner
 from packing.schema import EpisodeResult, Params
 
-# (params, episode, judge with the true limits, policy file or None) -> executor
 ExecutorFactory = Callable[[Params, Episode, PhysicsJudge, Path | None], LiftingExecutor]
 
 
 @dataclass(frozen=True)
 class System:
-    """One row of the scoreboard."""
+    """
+    One row of the scoreboard.
+    gated:   True puts PhysicsJudge.evaluate_plan() in front of every motion.
+    replans: True lets the planner answer to vetoes before the arm moves.
+    policy:  trained grasp policy; None is the scripted grasp.
+    """
 
     name: str
     planner: Planner
-    # True puts PhysicsJudge.evaluate_plan() in front of every motion
     gated: bool
-    # True lets the planner answer to vetoes before the arm moves
     replans: bool = False
-    # trained grasp policy; None is the scripted grasp
     policy: Path | None = None
 
 
@@ -60,7 +63,7 @@ def make_sim(
     params: Params, episode: Episode, judge: PhysicsJudge, policy: Path | None
 ) -> LiftingExecutor:
     """
-    Purpose:    Executor factory for real results in MuJoCo (V2 to V4).
+    Purpose:    Executor factory for real results in MuJoCo.
     Input:      params. episode, whose true poses fill the scene. judge, already started.
                 policy, trained grasp policy or None for the scripted grasp.
     Output:     Executor of packing.sim.executor.
@@ -177,11 +180,20 @@ def run_systems(
     Complexity: O(systems * episodes / workers) episodes.
     Hazards:    An error in one episode ends the whole run. The number of workers does not change
                 the results, because every episode has its own simulation and seed.
+                With several workers it sets OMP_NUM_THREADS to 1: the processes already use
+                all cores, and more threads inside each would only slow them down.
     """
     jobs = list(product(systems, episodes))
     task, start = partial(play, params, bench, make_executor), time.monotonic()
 
     def watched(finished):
+        """
+        Purpose:    Shows progress while a long run is still going.
+        Input:      finished, EpisodeResults in the order of jobs.
+        Output:     Yields each result unchanged.
+        Complexity: O(1) time and memory per result.
+        Hazards:    ValueError if the number of results differs from the number of jobs.
+        """
         for done, ((system, episode), result) in enumerate(zip(jobs, finished, strict=True), 1):
             print(
                 f"{done}/{len(jobs)}  {time.monotonic() - start:.0f} s  {system.name}  "
@@ -193,7 +205,6 @@ def run_systems(
     if workers == 1:
         results = list(watched(map(task, jobs)))
     else:
-        # the processes already use all cores; more threads inside each would only slow them down
         os.environ["OMP_NUM_THREADS"] = "1"
         with multiprocessing.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
             results = list(watched(pool.imap(task, jobs)))

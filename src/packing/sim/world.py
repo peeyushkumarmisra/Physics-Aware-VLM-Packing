@@ -38,18 +38,27 @@ def check_solver(data: mujoco.MjData) -> None:
 
 
 class World:
-    """Scene, its state and the judge that watches it."""
+    """
+    Scene, its state and the judge that watches it.
+    halt, phase: set by the owner of the arm. Without a halt nothing is stopped or reported.
+    on_step: called after every physics step, for example to refresh a viewer.
+    """
 
     def __init__(self, scene: Scene, judge: PhysicsJudge) -> None:
+        """
+        Purpose:    Starts the simulation state and takes the first sensor reading.
+        Input:      scene. judge that checks every step.
+        Output:     None.
+        Complexity: O(model) time and memory.
+        Hazards:    Does not start an episode of the judge; the caller must do that before step().
+        """
         self.scene, self.model, self.judge = scene, scene.model, judge
         self.data = mujoco.MjData(scene.model)
         self._sensors = SensorAdapter(scene)
         mujoco.mj_forward(self.model, self.data)
         self.frame: SensorFrame = self._sensors.read(self.data)
-        # V4: the owner of the arm sets both; without a halt nothing is stopped or reported
         self.halt: EmergencyHalt | None = None
         self.phase = Phase.GRASP
-        # called after every physics step, for example to refresh a viewer
         self.on_step: Callable[[], None] | None = None
 
     def step(self) -> MonitorResult:

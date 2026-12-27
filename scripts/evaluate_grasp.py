@@ -48,7 +48,7 @@ def summarize(results: Sequence[dict]) -> dict[str, float]:
 
 def is_accepted(policy: dict[str, float], script: dict[str, float]) -> bool:
     """
-    Purpose:    Exit bar of the spec: keep the policy only if it matches or beats the script.
+    Purpose:    Acceptance rule: keep the policy only if it matches or beats the script.
     Input:      policy, script, summaries over the same seeds.
     Output:     True if it succeeds at least as often and breaks at most as often.
     Complexity: O(1) time and memory.
@@ -77,7 +77,13 @@ def _start_worker(policy_path: Path | None) -> None:
 
 
 def _play(seed: int) -> tuple[str, dict, str]:
-    """One episode: item class, info dict and what went wrong. A seed always repeats exactly."""
+    """
+    Purpose:    Plays one episode inside a worker process.
+    Input:      seed; the same seed always repeats exactly.
+    Output:     Item class, info dict of the last step, and one line on how the episode went.
+    Complexity: One simulated pick.
+    Hazards:    NameError if _start_worker() has not run in this process.
+    """
     obs, _ = _env.reset(seed)
     while True:
         step = _env.step(_act(obs))
@@ -97,8 +103,9 @@ def evaluate(policy_path: Path | None, episodes: int, workers: int) -> dict[str,
     Output:     Item class -> list of info dicts.
     Complexity: O(episodes / workers) simulated picks.
     Hazards:    An error in one episode ends the whole evaluation.
+                It sets OMP_NUM_THREADS to 1: the processes already use all cores, and more
+                threads inside each would only slow them down.
     """
-    # the processes already use all cores; more threads inside each would only slow them down
     os.environ["OMP_NUM_THREADS"] = "1"
     results, start = defaultdict(list), time.monotonic()
     context = multiprocessing.get_context("spawn")
@@ -130,7 +137,7 @@ def report(name: str, results: dict[str, list[dict]]) -> dict[str, float]:
 
 def main() -> None:
     """
-    Purpose:    Evidence for the V2 exit criterion, and the decision whether RL is used.
+    Purpose:    Measures the scripted grasp, and decides whether a trained policy replaces it.
     Input:      Command line: --policy, path of best.pt. --episodes.
     Output:     Tables on stdout. With a policy also evaluation.json beside it.
     Complexity: O(episodes) simulated picks, twice with a policy.

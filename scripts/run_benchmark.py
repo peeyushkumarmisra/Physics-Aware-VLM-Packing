@@ -6,6 +6,8 @@ Usage: PYTHONPATH=src python3 scripts/run_benchmark.py --executor standin --smok
 Core:  none
 Shell: main
 Note:  Needs no API key and no internet: Gemini plans are read from plans/cached_gemini/.
+       Stand-in output goes to runs/, which Git ignores; only simulated results may reach the
+       repo.
 """
 
 import argparse
@@ -27,7 +29,6 @@ from packing.schema import load_params
 
 ROOT = Path(__file__).parents[1]
 PLAN_DIR = ROOT / "plans" / "cached_gemini"
-# stand-in output goes to runs/, which Git ignores; only simulated results may reach the repo
 EXECUTORS = {
     "standin": (make_standin, ROOT / "runs" / "standin"),
     "sim": (make_sim, ROOT / "results"),

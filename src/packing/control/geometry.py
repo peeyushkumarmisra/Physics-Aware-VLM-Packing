@@ -30,7 +30,7 @@ def follow(
     Purpose:    Smooth straight motion that arrives without overshoot.
     Input:      error_m (3,) from here to the goal. speed now, max_speed in m/s. accel in m/s^2.
                 dt in s.
-    Output:     (3,) velocity for the next dt, m/s.
+    Output:     (3,) velocity for the next dt, m/s. Slow enough to brake in the distance left.
     Complexity: O(1) time and memory.
     Hazards:    ValueError if a limit is not positive.
     """
@@ -40,7 +40,6 @@ def follow(
     distance = float(np.linalg.norm(error_m))
     if distance == 0:
         return np.zeros(3)
-    # the fastest speed that still allows braking in the remaining distance
     braking = math.sqrt(2 * accel * distance)
     allowed = min(max_speed, braking, speed + accel * dt, distance / dt)
     return error_m / distance * allowed
@@ -138,12 +137,12 @@ def best_yaw(
     Input:      As finger_gap(). grasp with the number of angles. current_yaw in rad.
     Output:     yaw in rad, close to current_yaw, and the gap in m at that yaw.
     Complexity: O(yaw_steps * fingers * neighbours) time, O(yaw_steps) memory.
-    Hazards:    Always returns the best angle, even if its gap is negative.
+    Hazards:    Always returns the best angle, even if its gap is negative. Searches one period
+                centred on current_yaw, so the wrist never winds up.
     """
     period = 2 * math.pi / gripper.fingers
     options = []
     for i in range(grasp.yaw_steps):
-        # one full period around the current angle, so the wrist never winds up
         turn = (i / grasp.yaw_steps - 1 / 2) * period
         yaw = current_yaw + turn
         gap = finger_gap(yaw, x, y, pad_radius_m, bag_size_m, neighbors, gripper)

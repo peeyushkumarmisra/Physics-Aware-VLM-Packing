@@ -26,7 +26,7 @@ from packing.schema import (
 
 # TYPED
 class LiftingExecutor(Executor, Protocol):
-    """Executor that can also lift the packed bag (V3)."""
+    """Executor that can also lift the packed bag."""
 
     def lift(self) -> StepOutcome:
         """
@@ -77,7 +77,7 @@ def pack_order(
     max_replans: int = 0,
 ) -> EpisodeResult:
     """
-    Purpose:    Closed loop of V5: a rejected order is re-planned from the start, before any
+    Purpose:    Closed planning loop: a rejected order is re-planned from the start, before any
                 motion. Re-planning only the rest cannot help, because the gate has just
                 rejected every remaining item on top of the same bag.
     Input:      as run_episode(). max_replans, planner re-queries allowed for this order.

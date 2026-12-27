@@ -3,6 +3,9 @@ lift.py
 What:  Compliant quasi-static bag lift: tells the arm where the bag handle should be next.
 Core:  next_speed, admittance_step
 Shell: load_lift_params, LiftController.step (changes the controller's own memory)
+Values: ARRIVAL_TOLERANCE_M is tiny, because the speed is already near zero at the target.
+        RESUME_PHASE: a retreat loses the tension or the height, so SETTLE and HOLD go back
+        one step.
 """
 
 import math
@@ -15,7 +18,6 @@ import yaml
 
 from packing.schema import Status, Vec3, _block
 
-# closer than this counts as arrived; tiny, so the speed is already near zero by then
 ARRIVAL_TOLERANCE_M = 1e-12
 
 
@@ -36,7 +38,6 @@ FINAL_PHASES = frozenset({LiftPhase.LIFTED, LiftPhase.LOWERED, LiftPhase.HALTED}
 YIELDING_PHASES = frozenset(
     {LiftPhase.PRETENSION, LiftPhase.SETTLE, LiftPhase.LIFT, LiftPhase.HOLD}
 )
-# a retreat loses the tension or the height, so these phases go back one step
 RESUME_PHASE = {LiftPhase.SETTLE: LiftPhase.PRETENSION, LiftPhase.HOLD: LiftPhase.LIFT}
 
 
@@ -68,6 +69,14 @@ class LiftParams:
     max_grip_error_m: float
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Stops a bad params.yaml before the arm moves.
+        Input:      None.
+        Output:     None.
+        Complexity: O(fields) time, O(1) memory.
+        Hazards:    ValueError on a negative or non-finite value, on a zero where none is
+                    allowed, and on ratios in the wrong order.
+        """
         # CONTRACT
         may_be_zero = {"settle_s", "hold_s", "lateral_deadband_N", "max_offset_m", "max_yields"}
         for f in fields(self):
@@ -130,7 +139,11 @@ def admittance_step(
 
 
 class LiftController:
-    """One lift. The path is a line to the point over the bag, then straight up from there."""
+    """
+    One lift. The path is a line to the point over the bag, then straight up from there.
+    _path: m along the gather line in GATHER, height in m above gathered_m afterwards.
+    _yield_top: highest path value of the running yield; None when not yielding.
+    """
 
     def __init__(
         self,
@@ -158,13 +171,11 @@ class LiftController:
         self._weight = expected_weight_N
         self._gather_length = float(np.linalg.norm(self._gathered - self._park))
         self._phase = LiftPhase.GATHER
-        # distance along the gather line in GATHER, height above gathered_m afterwards
         self._path = 0.0
         self._speed = 0.0
         self._lift_target = 0.0
         self._timer = 0.0
         self._yields = 0
-        # highest point of the running yield, None when not yielding
         self._yield_top: float | None = None
         self._offset = np.zeros(3)
         self._offset_velocity = np.zeros(3)

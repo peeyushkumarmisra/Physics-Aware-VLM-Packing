@@ -138,6 +138,14 @@ class SimParams:
     sweep: SweepParams
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Checks the settings that only make sense together.
+        Input:      None.
+        Output:     None.
+        Complexity: O(1) time and memory.
+        Hazards:    ValueError if control_dt_s is not a whole number of timesteps, the finger
+                    range is empty, or lost_ratio is not below held_ratio.
+        """
         # CONTRACT
         steps = self.grasp.control_dt_s / self.solver.timestep_s
         if round(steps) < 1 or abs(steps - round(steps)) > self.solver.timestep_s:

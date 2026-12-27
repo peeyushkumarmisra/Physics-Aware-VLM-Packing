@@ -6,6 +6,8 @@ Core:  strap_length, bag_weight
 Shell: load_bag_params, add_bag, add_handle_weld (edit a model), grasp_handle, release_handle,
        handle_force (read or change a running simulation)
 Frames: body "bag" is the bag frame of schema.py: centre of the bag floor, z up.
+Values: SIDES gives the outward direction of each side panel. WELD_* index eq_data of a weld:
+        anchor (3), relative position (3), relative quaternion (4), torque scale (1).
 """
 
 import math
@@ -23,11 +25,9 @@ BAG = POLYBAG
 HANDLE = "bag_handle"
 HANDLE_REST = "bag_handle_rest"
 HANDLE_WELD = "bag_handle_weld"
-# outward direction of each side panel
 SIDES = {"xp": (1.0, 0.0), "xn": (-1.0, 0.0), "yp": (0.0, 1.0), "yn": (0.0, -1.0)}
 PANELS = tuple(f"bag_panel_{side}" for side in SIDES)
 UP = np.array([0.0, 0.0, 1.0])
-# layout of eq_data for a weld: anchor (3), relative position (3), relative quaternion (4), scale
 WELD_POS = slice(3, 6)
 WELD_QUAT = slice(6, 10)
 WELD_TORQUE_SCALE = 10
@@ -59,6 +59,15 @@ class BagParams:
     handle_park_m: Vec3
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Stops a bad polybag block before a model is built.
+        Input:      None.
+        Output:     None.
+        Complexity: O(1) time and memory.
+        Hazards:    ValueError on a size, mass, strap stiffness, strap rise or tilt that is not
+                    positive, and on a strap that is taut in the parked pose: it would drag the
+                    bag during packing.
+        """
         # CONTRACT
         positive = (
             *self.size_m,
@@ -74,7 +83,6 @@ class BagParams:
         )
         if min(positive) <= 0:
             raise ValueError("polybag sizes, masses, strap stiffness and tilts must be positive")
-        # a strap that is taut in the parked pose would drag the bag while it is being packed
         parked = np.array(self.handle_park_m)
         for _, side, sign in strap_ids():
             if strap_length(self, side, sign, parked) >= strap_length(self, side, sign):
@@ -82,13 +90,19 @@ class BagParams:
 
     @property
     def handle_taut_m(self) -> Vec3:
-        """Handle centre in the bag frame at which every strap goes taut."""
+        """
+        Purpose:    Height at which the lift starts to load the bag.
+        Input:      None.
+        Output:     Handle centre in the bag frame, m, at which every strap goes taut.
+        Complexity: O(1) time and memory.
+        Hazards:    Holds for upright panels only.
+        """
         return (0.0, 0.0, self.size_m[2] + self.strap_rise_m)
 
 
 def load_bag_params(path: str | Path) -> BagParams:
     """
-    Purpose:    Reads the bag numbers beside the shared Params, which V1 owns.
+    Purpose:    Reads the bag numbers beside the shared Params of schema.py.
     Input:      path to params.yaml.
     Output:     BagParams, validated.
     Complexity: O(file size) time and memory.
@@ -162,18 +176,17 @@ def bag_weight(params: BagParams, item_masses_kg: list[float], gravity_m_per_s2:
     return (own + sum(item_masses_kg)) * gravity_m_per_s2
 
 
-# --- Building the model ---
-
-
 def add_bag(spec: mujoco.MjSpec, params: BagParams, table_point_m: Vec3 = (0.0, 0.0, 0.0)) -> None:
     """
-    Purpose:    Puts the bag into any scene: V3's test rig or V2's scene with the arm.
+    Purpose:    Puts the bag into any scene: the lift test rig or the full scene with the arm.
     Input:      spec to edit. params. table_point_m, world point on the table under the bag.
     Output:     None. Adds bodies "bag", four panels, "bag_handle" and "bag_handle_rest",
                 and eight strap tendons.
     Complexity: O(1) time and memory.
     Hazards:    The floor plate has a thickness, so the bag frame sits that much above the table.
                 Straps do not collide with anything. ValueError if the names exist (on compile).
+                A positive hinge angle tilts a panel inwards. Panels do not collide with each
+                other, because neighbours overlap at the corners when they tilt inwards.
     """
     length, width, height = params.size_m
     half_t = params.panel_thickness_m / 2
@@ -199,11 +212,9 @@ def add_bag(spec: mujoco.MjSpec, params: BagParams, table_point_m: Vec3 = (0.0, 
     to_spec_angle = math.degrees if spec.compiler.degree else float
     for side, panel_name in zip(SIDES, PANELS, strict=True):
         normal = np.array([*SIDES[side], 0.0])
-        # half size along the panel's own edge, thin along its normal
         half = np.where(np.abs(normal) > 0, half_t, np.array(params.size_m) / 2)
         hinge_point = np.abs(normal) * np.array(params.size_m) / 2 * normal
         panel = bag.add_body(name=panel_name, pos=hinge_point)
-        # positive angle tilts the panel inwards
         panel.add_joint(
             name=f"{panel_name}_hinge",
             type=mujoco.mjtJoint.mjJNT_HINGE,
@@ -225,7 +236,6 @@ def add_bag(spec: mujoco.MjSpec, params: BagParams, table_point_m: Vec3 = (0.0, 
             if strap_side == side:
                 rim, _ = _strap_ends(params, side, sign)
                 panel.add_site(name=f"{strap}_rim", pos=rim - hinge_point)
-    # neighbouring panels overlap at the corners when they tilt inwards
     for i, first in enumerate(PANELS):
         for second in PANELS[i + 1 :]:
             spec.add_exclude(bodyname1=first, bodyname2=second)
@@ -240,7 +250,9 @@ def _add_handle(
     Input:      spec to edit. params. origin, (3,) bag frame in the world, m. table_point, (3,) m.
     Output:     None.
     Complexity: O(1) time and memory.
-    Hazards:    The straps need the panel sites, so call it after the panels are added.
+    Hazards:    The straps need the panel sites, so call it after the panels are added. The post
+                is shorter than the bar along y, so both ends of the bar stay reachable. MuJoCo
+                treats a spatial tendon with springlength (0, L) as a cable: it only pulls.
     """
     box = mujoco.mjtGeom.mjGEOM_BOX
     half = np.array(params.handle_half_extents_m)
@@ -248,7 +260,6 @@ def _add_handle(
     handle = spec.worldbody.add_body(name=HANDLE, pos=parked)
     handle.add_freejoint(name="bag_handle_free")
     handle.add_geom(name="bag_handle_geom", type=box, size=half, mass=params.handle_mass_kg)
-    # the post is shorter than the bar along y, so both ends of the bar stay reachable
     post_height = parked[2] - half[2] - table_point[2]
     post = spec.worldbody.add_body(
         name=HANDLE_REST, pos=(parked[0], parked[1], table_point[2] + post_height / 2)
@@ -259,7 +270,6 @@ def _add_handle(
     for strap, side, sign in strap_ids():
         _, end = _strap_ends(params, side, sign)
         handle.add_site(name=f"{strap}_handle", pos=end)
-        # MuJoCo treats a spatial tendon with springlength "0 L" as a cable: it only pulls
         tendon = spec.add_tendon(
             name=strap,
             stiffness=(params.strap_stiffness_N_per_m, 0.0, 0.0),
@@ -289,9 +299,6 @@ def add_handle_weld(spec: mujoco.MjSpec, holder_body: str) -> None:
     data = np.zeros_like(weld.data)
     data[WELD_TORQUE_SCALE] = 1.0
     weld.data = data
-
-
-# --- Using it in a running simulation ---
 
 
 def grasp_handle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
@@ -331,13 +338,14 @@ def handle_force(model: mujoco.MjModel, data: mujoco.MjData) -> Vec3:
     Output:     Force of the bag on the holder, world frame, N. A hanging bag gives (0, 0, -W).
     Complexity: O(nefc) time and memory.
     Hazards:    Zero while the weld is off. Needs the holder as body 1, see add_handle_weld().
+                A weld has six rows, three for position in world axes, then three for rotation;
+                only the first three are read.
     """
     weld = model.equality(HANDLE_WELD).id
     is_equality = data.efc_type == int(mujoco.mjtConstraint.mjCNSTR_EQUALITY)
     rows = np.flatnonzero(is_equality & (data.efc_id == weld))
     if rows.size == 0:
         return (0.0, 0.0, 0.0)
-    # a weld has six rows: three for position in world axes, then three for rotation
     force = data.efc_force[rows[: len(UP)]]
     # NEGATIVE SPACE
     assert np.isfinite(force).all(), "handle force is not finite"

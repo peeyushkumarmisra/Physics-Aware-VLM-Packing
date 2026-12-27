@@ -1,6 +1,6 @@
 """
 schema.py
-What:  Shared data formats of V1 to V5, the params.yaml loader and the true-limit sampler.
+What:  Shared data formats of the whole project, the params.yaml loader and the true-limit sampler.
 Core:  sample_true_limits, item_contract, Limits.get
 Shell: load_params
 Frames: the bag frame has its origin at the centre of the bag floor, z up. TargetPose is in the
@@ -69,11 +69,12 @@ class ContactSource(StrEnum):
 
 # TYPED
 class VetoReason(StrEnum):
+    """Why a placement was refused. NO_SLOT: no free slot, so evaluate_plan() was never asked."""
+
     STACK_OVERLOAD = "stack_overload"
     IMPACT_TOO_HIGH = "impact_too_high"
     UNSTABLE_SUPPORT = "unstable_support"
     OUT_OF_BOUNDS = "out_of_bounds"
-    # the placer found no free slot, so evaluate_plan() was never asked
     NO_SLOT = "no_slot"
 
 
@@ -82,9 +83,6 @@ class EpisodeStatus(StrEnum):
     COMPLETE = "complete"
     INCOMPLETE = "incomplete"
     RUPTURED = "ruptured"
-
-
-# --- Items and their limits ---
 
 
 @dataclass(frozen=True)
@@ -100,6 +98,14 @@ class Limits:
     max_lateral_normal_force_N: float | None = None  # noqa: N815
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Rejects a limit of zero or below, which would trip at once.
+        Input:      None; reads the fields.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    ValueError if a limit is not positive, or if only one of axial and
+                    lateral is set.
+        """
         # CONTRACT
         for f in fields(self):
             value = getattr(self, f.name)
@@ -147,6 +153,14 @@ class ItemProfile:
     nominal_limits: Limits
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Rejects impossible items before any physics uses them.
+        Input:      None; reads the fields.
+        Output:     None.
+        Complexity: O(k) time and memory for k soft ratio overrides.
+        Hazards:    ValueError if size, mass or stiffness is not positive, or a soft ratio is
+                    outside (0, 1].
+        """
         # CONTRACT
         if min(*self.half_extents_m, self.mass_kg, self.stiffness_N_per_m) <= 0:
             raise ValueError(f"{self.cls}: size, mass and stiffness must be positive")
@@ -169,9 +183,6 @@ class StagedItem:
     item: Item
     position_m: Vec3
     yaw_rad: float = 0.0
-
-
-# --- Bag and placement ---
 
 
 @dataclass(frozen=True)
@@ -210,33 +221,42 @@ class BagState:
 
 @dataclass(frozen=True)
 class PlanDecision:
-    """Answer of PhysicsJudge.evaluate_plan(). reason is None exactly when approved."""
+    """
+    Answer of PhysicsJudge.evaluate_plan(). reason is None exactly when approved.
+    item_id: the item that would fail, either the new one or one below it.
+    value:   estimated value that broke the limit.
+    limit:   the nominal limit it broke.
+    """
 
     approved: bool
     reason: VetoReason | None = None
-    # item that would fail; the new item itself or one below it
     item_id: str | None = None
-    # estimated value and the nominal limit it broke
     value: float | None = None
     limit: float | None = None
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Keeps approval and reason consistent, so callers may test either one.
+        Input:      None; reads the fields.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    ValueError if a veto has no reason or an approval has one.
+        """
         # CONTRACT
         if self.approved != (self.reason is None):
             raise ValueError("a veto needs a reason and an approval has none")
 
 
-# --- Live monitoring: V2 fills these from MuJoCo ---
-
-
 @dataclass(frozen=True)
 class Contact:
-    """One contact point on an item. Forces are magnitudes, normal_force_N >= 0."""
+    """
+    One contact point on an item. Forces are magnitudes, normal_force_N >= 0.
+    normal_world:  unit vector, world frame; its sign does not matter.
+    shear_force_N: hypot of the two tangential forces.
+    """
 
-    # unit vector, world frame; its sign does not matter
     normal_world: Vec3
     normal_force_N: float  # noqa: N815
-    # hypot(ft1, ft2)
     shear_force_N: float  # noqa: N815
     source: ContactSource
 
@@ -259,10 +279,12 @@ class BodyVelocity:
 
 @dataclass(frozen=True)
 class ItemState:
-    """The "state" block of the item contract. RUPTURE is final for the episode."""
+    """
+    The "state" block of the item contract. RUPTURE is final for the episode.
+    tripped_metric: the broken metric on RUPTURE, the worst one over its soft limit on WARNING.
+    """
 
     status: Status = Status.OK
-    # worst metric: the broken one on RUPTURE, the one over its soft limit on WARNING
     tripped_metric: Metric | None = None
     contact_source: ContactSource | None = None
     soft_exceed_duration_s: float = 0.0
@@ -272,13 +294,16 @@ class ItemState:
 
 @dataclass(frozen=True)
 class FaultReport:
-    """What broke, why and when. V4 writes it as the emergency-halt report."""
+    """
+    What broke, why and when. The emergency halt writes it into its report.
+    value: windowed value; None for out_of_bounds.
+    limit: true limit; None for out_of_bounds.
+    """
 
     item_id: str
     cls: ItemClass
     tripped_metric: Metric
     contact_source: ContactSource | None
-    # windowed value and true limit; None for out_of_bounds
     value: float | None
     limit: float | None
     raw_peak_normal_N: float  # noqa: N815
@@ -288,15 +313,14 @@ class FaultReport:
 
 @dataclass(frozen=True)
 class MonitorResult:
-    """Answer of PhysicsJudge.step_monitor(). status is the worst over all items."""
+    """
+    Answer of PhysicsJudge.step_monitor(). status is the worst over all items.
+    faults: only those that are new in this step.
+    """
 
     status: Status
     states: Mapping[str, ItemState]
-    # only faults that are new in this step
     faults: tuple[FaultReport, ...] = ()
-
-
-# --- Planning and episodes ---
 
 
 @dataclass(frozen=True)
@@ -311,30 +335,34 @@ class VetoRecord:
 
 @dataclass(frozen=True)
 class PlanRequest:
-    """All a planner may see. It has nominal profiles only, never true limits."""
+    """
+    All a planner may see. It has nominal profiles only, never true limits.
+    staging_image_png: picture of the staging area for Gemini; None if there is no picture.
+    vetoes:            filled only when an order is re-planned after an incomplete dry run.
+    """
 
     items: tuple[StagedItem, ...]
     bag_size_m: Vec3
-    # PNG of the staging area, for the Gemini planner; None in V1 and for rule-based planners
     staging_image_png: bytes | None = None
-    # filled only when V5 re-plans the whole order after a dry run ended incomplete
     vetoes: tuple[VetoRecord, ...] = ()
 
 
 @dataclass(frozen=True)
 class Plan:
-    """Packing order, first item first. Holds each requested item_id exactly once."""
+    """
+    Packing order, first item first. Holds each requested item_id exactly once.
+    no_stack_on: items nothing may rest on; the slot placer obeys it (Binary-Fragile baseline).
+    """
 
     order: tuple[str, ...]
     planner: str
-    # items nothing may rest on; the slot placer obeys it (Binary-Fragile baseline)
     no_stack_on: frozenset[str] = frozenset()
     rationale: str = ""
 
 
 @dataclass(frozen=True)
 class PackStep:
-    """One approved pick and place: what the V2 controller executes."""
+    """One approved pick and place: what the controller executes."""
 
     item: Item
     pick: StagedItem
@@ -344,20 +372,27 @@ class PackStep:
 
 @dataclass(frozen=True)
 class StepOutcome:
-    """What the controller reports after one PackStep, or after the V3 lift."""
+    """
+    What the controller reports after one PackStep, or after the lift.
+    status:    worst contact status only; says nothing about whether the motion worked.
+    completed: False if the goal was missed without a break: a failed grasp or a dropped item.
+    """
 
-    # worst contact status only; says nothing about whether the motion worked
     status: Status
     duration_s: float
     warned_item_ids: frozenset[str] = frozenset()
     faults: tuple[FaultReport, ...] = ()
-    # False when nothing broke but the goal was missed: a failed grasp or a dropped item
     completed: bool = True
 
 
 @dataclass(frozen=True)
 class EpisodeResult:
-    """One packed order. The V5 scoreboard is computed from these alone."""
+    """
+    One packed order. The scoreboard is computed from these alone.
+    packing_density_pct: item volume / volume of the bag up to the highest item, in percent.
+    cycle_time_s:        time the arm needed; 0.0 in a dry run.
+    replans:             set by pack_order(), which re-plans on top of run_episode().
+    """
 
     planner: str
     status: EpisodeStatus
@@ -366,15 +401,9 @@ class EpisodeResult:
     vetoes: tuple[VetoRecord, ...]
     faults: tuple[FaultReport, ...]
     warned_item_ids: frozenset[str]
-    # item volume / volume of the bag up to the highest item, in percent
     packing_density_pct: float
-    # Phase 2 time; 0.0 in a dry run
     cycle_time_s: float
-    # set by V5, which re-plans on top of run_episode()
     replans: int = 0
-
-
-# --- Parameters ---
 
 
 @dataclass(frozen=True)
@@ -408,7 +437,7 @@ class Area:
 
 @dataclass(frozen=True)
 class Params:
-    """Typed view of params.yaml. V2 to V5 add their own blocks beside these."""
+    """Typed view of the params.yaml blocks used here. Other modules load their own blocks."""
 
     monitor: MonitorParams
     planning: PlanningParams
@@ -439,7 +468,7 @@ def load_params(path: str | Path) -> Params:
     Output:     Params, validated and typed.
     Complexity: O(file size) time and memory.
     Hazards:    KeyError or TypeError on missing or unknown keys, ValueError on bad values.
-                Unknown top-level blocks are ignored, so later versions can add theirs.
+                Unknown top-level blocks are ignored, so other modules can add theirs.
     """
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     tunable, fixed = raw["tunable"], raw["fixed"]
@@ -496,7 +525,7 @@ def sample_true_limits(
 
 def item_contract(item: Item, state: ItemState) -> dict:
     """
-    Purpose:    The locked JSON contract of spec section 4.3, for logs and prompts.
+    Purpose:    The fixed JSON form of one item, for logs and prompts.
     Input:      item, Item. state, its current ItemState.
     Output:     dict ready for json.dumps, with nominal limits only.
     Complexity: O(1) time, O(1) memory.

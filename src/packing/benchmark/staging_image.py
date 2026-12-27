@@ -55,16 +55,18 @@ PNG_COLOUR_TYPE_RGB = 2
 
 @dataclass(frozen=True)
 class Look:
-    """Colours of one class: the side, both ends, and a disc in the middle of the ends."""
+    """
+    Colours of one class: the side, both ends, and a disc in the middle of the ends.
+    disc_radius:  share of the half width.
+    stripe_depth: how much darker the pole-to-pole stripes are, 0 for none.
+    shine:        0 is matt, 1 is polished metal.
+    """
 
     side: Rgb
     end: Rgb
     disc: Rgb
-    # share of the half width
     disc_radius: float = 0.0
-    # how much darker the pole-to-pole stripes are, 0 for none
     stripe_depth: float = 0.0
-    # 0 matt to 1 polished metal
     shine: float = 0.0
 
 

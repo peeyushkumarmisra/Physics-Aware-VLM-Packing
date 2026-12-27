@@ -3,6 +3,8 @@ network.py
 What:  The neural networks: a small actor for the robot and a separate critic for training.
 Core:  mlp, ActorCritic.act_mean, ActorCritic.evaluate, ActorCritic.value
 Shell: RunningNorm.update (changes the stored mean and variance)
+Note:  ACTOR_OUTPUT_GAIN is almost zero, so an untrained actor adds almost nothing to the
+       scripted controller.
 """
 
 import math
@@ -13,7 +15,6 @@ from torch import nn
 from torch.distributions import Normal
 
 HIDDEN_GAIN = math.sqrt(2)
-# almost zero, so an untrained actor adds almost nothing to the scripted controller
 ACTOR_OUTPUT_GAIN = 0.01
 CRITIC_OUTPUT_GAIN = 1.0
 VARIANCE_FLOOR = 1e-6
@@ -41,6 +42,13 @@ class RunningNorm(nn.Module):
     """Scales newtons, metres and flags to one range. Saved with the weights."""
 
     def __init__(self, size: int, clip: float) -> None:
+        """
+        Purpose:    Starts with mean 0 and variance 1, so inputs pass almost unchanged at first.
+        Input:      size, number of inputs. clip, largest absolute value after scaling.
+        Output:     None.
+        Complexity: O(size) time and memory.
+        Hazards:    mean, var and count are buffers: saved with the weights, but not trained.
+        """
         super().__init__()
         self._clip = clip
         self.register_buffer("mean", torch.zeros(size))
@@ -65,6 +73,13 @@ class RunningNorm(nn.Module):
         self.count.copy_(total)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """
+        Purpose:    Gives the networks inputs of similar size, whatever their unit.
+        Input:      x (n, size) float32.
+        Output:     (n, size) float32, scaled and clipped to [-clip, clip].
+        Complexity: O(n * size) time and memory.
+        Hazards:    Does not learn; only update() changes mean and variance.
+        """
         scaled = (x - self.mean) / torch.sqrt(self.var + VARIANCE_FLOOR)
         return scaled.clamp(-self._clip, self._clip)
 

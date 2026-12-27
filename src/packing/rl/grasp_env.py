@@ -5,6 +5,8 @@ What:  Training task: pick one random item and place it into a partly filled bag
 Core:  load_ratios, step_reward, final_reward
 Shell: GraspEnv, make_env
 Note:  No torch here, because every environment process loads this file.
+       PRIVILEGED_DIM counts what only the critic sees: item offset and speed, three load
+       shares, the worst neighbour and the time left.
 """
 
 import math
@@ -37,7 +39,6 @@ from packing.sim.params import load_sim_params
 from packing.sim.scene import build_scene
 from packing.staging import observe
 
-# item offset and speed, three load shares, worst neighbour, time left
 PRIVILEGED_DIM = 2 * AXES + 3 + 1 + 1
 MAX_RESETS = 10
 
@@ -104,11 +105,21 @@ class _GivenOrder:
     name = "given_order"
 
     def plan(self, request: PlanRequest) -> Plan:
+        """
+        Purpose:    Fills the bag in random order, so training starts from many different bags.
+        Input:      request, PlanRequest. Only the item ids are read.
+        Output:     Plan in the order of the request.
+        Complexity: O(n) time and memory.
+        Hazards:    Only as random as the request; it ignores vetoes.
+        """
         return Plan(tuple(s.item.item_id for s in request.items), self.name)
 
 
 class GraspEnv:
-    """Implements packing.rl.env.Env. One episode is one pick and place."""
+    """
+    Implements packing.rl.env.Env. One episode is one pick and place.
+    item: true item of the running episode, for the evaluation per class; None before reset().
+    """
 
     act_dim = ACT_DIM
 
@@ -127,12 +138,11 @@ class GraspEnv:
         self._run: GraspRun | None = None
         self._limits: dict[str, Limits] = {}
         self._steps, self._carried = 0, False
-        # true item of the running episode, for the evaluation per class
         self.item: Item | None = None
 
     def _task(self, rng: np.random.Generator) -> tuple[StagedItem, PackStep, list[PlacedItem]]:
         """
-        Purpose:    Random but realistic start: V1 itself fills the bag, the last item is ours.
+        Purpose:    Random but realistic start: run_episode() fills the bag, the last item is ours.
         Input:      rng.
         Output:     True staged item, its approved step, and the items already in the bag.
         Complexity: One dry run of run_episode().
@@ -165,7 +175,8 @@ class GraspEnv:
         Complexity: One model build and some simulated seconds.
         Hazards:    Draws again if the packed items do not lie still, for example because one
                     rolled off a round top. RuntimeError if that happens MAX_RESETS times, or if
-                    the arm never gets to the item, which no other draw would cure.
+                    the arm never gets to the item, which no other draw would cure. The judge
+                    starts twice, so the loads of the settling do not count.
         """
         rng, reason = np.random.default_rng(seed), ""
         for _ in range(MAX_RESETS):
@@ -182,7 +193,6 @@ class GraspEnv:
             if broken:
                 reason = "an item broke or rolled away while the bag settled"
                 continue
-            # forget the loads of the settling
             judge.start_episode(items, self._limits)
             self.item, self._steps, self._carried = staged.item, 0, False
             self._run = executor.start(step)
@@ -196,7 +206,13 @@ class GraspEnv:
         raise RuntimeError(f"no usable start state found for seed {seed}: {reason}")
 
     def _worst_load(self) -> tuple[LoadRatios, float]:
-        """Load shares of our item, and the worst share of any other item."""
+        """
+        Purpose:    Shows reward and critic how close any item is to breaking.
+        Input:      None.
+        Output:     LoadRatios of our item, and the worst share of any other item, 0.0 without one.
+        Complexity: O(contacts) time, O(items) memory.
+        Hazards:    Uses the true limits; never put it into obs. Call reset() first.
+        """
         contacts = self._run.world.frame.contacts
         ours = load_ratios(contacts[self.item.item_id], self._limits[self.item.item_id])
         others = [
@@ -212,7 +228,8 @@ class GraspEnv:
         Input:      None.
         Output:     obs (obs_dim,) and critic_obs (critic_dim,), float32.
         Complexity: O(contacts) time.
-        Hazards:    Truth must only ever go into the second one.
+        Hazards:    Truth must only ever go into the second one. The item offset is in centimetres,
+                    as in the policy input.
         """
         run, obs = self._run, self._run.observation()
         frame, item_id = run.world.frame, self.item.item_id
@@ -220,7 +237,6 @@ class GraspEnv:
         offset = np.array(frame.poses[item_id].position_m) - run.sensed.position_m
         truth = np.concatenate(
             [
-                # metres to centimetres, as in the policy input
                 offset * 100.0,
                 frame.velocities[item_id].linear_m_per_s,
                 ours,
@@ -232,14 +248,26 @@ class GraspEnv:
         return obs, np.concatenate([obs, truth])
 
     def story(self) -> str:
-        """What went wrong in the running episode, and the slot height, for the evaluation."""
+        """
+        Purpose:    Lets the evaluation print why an episode failed.
+        Input:      None.
+        Output:     One line: slot height in mm, number of neighbours, and the story of the run.
+        Complexity: As GraspRun.story().
+        Hazards:    Call reset() first.
+        """
         z = self._run.step.target.z - self.item.profile.half_extents_m[2]
         return (
             f"slot {1000 * z:.0f} mm up, {len(self._limits) - 1} neighbours; {self._run.story()}"
         )
 
     def _place_error(self) -> tuple[float, bool]:
-        """Distance of the item from its slot in m, and whether it lies still."""
+        """
+        Purpose:    Judges a placement by where the item really is.
+        Input:      None.
+        Output:     Distance of the item from its slot in m, and True if it lies still.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    Still means slower than rest_speed_m_per_s in the world frame.
+        """
         frame, item_id = self._run.world.frame, self.item.item_id
         target, bag = self._run.step.target, frame.bag_pose
         slot = np.array(bag.position_m) + bag.rotation @ np.array([target.x, target.y, target.z])

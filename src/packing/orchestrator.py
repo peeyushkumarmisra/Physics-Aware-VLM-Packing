@@ -30,7 +30,7 @@ from packing.schema import (
 
 # TYPED
 class Executor(Protocol):
-    """V2 implements this with the scripted gripper; RL and tests use the same shape."""
+    """Packs one approved step. GraspExecutor does it in MuJoCo, StandInExecutor estimates it."""
 
     def execute(self, step: PackStep) -> StepOutcome:
         """

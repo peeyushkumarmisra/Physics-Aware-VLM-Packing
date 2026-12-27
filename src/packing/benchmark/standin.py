@@ -61,6 +61,13 @@ class StandInExecutor:
     """Replays the pre-motion estimate against the true limits. No simulation takes place."""
 
     def __init__(self, params: Params, true_limits: Mapping[str, Limits]) -> None:
+        """
+        Purpose:    Starts one order with two empty bags, one for true and one for soft limits.
+        Input:      params. true_limits of the episode, by item_id.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    Use a new one for every order, because the bags are never emptied.
+        """
         self._params = params
         self._limits = true_limits
         self._judge = PhysicsJudge(params)
@@ -124,6 +131,6 @@ class StandInExecutor:
         Input:      None.
         Output:     StepOutcome that is always OK, with zero duration.
         Complexity: O(1) time, O(1) memory.
-        Hazards:    Checks nothing; real lift loads come from V3.
+        Hazards:    Checks nothing; real lift loads come only from the simulation.
         """
         return StepOutcome(Status.OK, duration_s=0.0)

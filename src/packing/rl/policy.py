@@ -18,6 +18,13 @@ class Policy:
     """Trained actor without exploration noise. Runs on the CPU; one sample gains no GPU speed."""
 
     def __init__(self, network: ActorCritic, obs_dim: int) -> None:
+        """
+        Purpose:    Freezes a trained network for use outside training.
+        Input:      network with its weights loaded. obs_dim it was built for.
+        Output:     None.
+        Complexity: O(layers) time, O(1) memory.
+        Hazards:    Switches the given network itself to eval mode; it makes no copy.
+        """
         self._network, self._obs_dim = network.eval(), obs_dim
 
     @torch.no_grad()

@@ -40,7 +40,7 @@ def stays(params: Params, sim: SimParams, placed: list[PlacedItem]) -> bool:
 
 def main() -> None:
     """
-    Purpose:    Table for the rule V1 needs about round tops.
+    Purpose:    Table for the rule the judge needs about round tops.
     Input:      None.
     Output:     One line per pair on stdout, with the pairs the judge gets wrong marked.
     Complexity: O(classes^2 * offsets) stacks.

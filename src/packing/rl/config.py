@@ -16,7 +16,12 @@ from packing.schema import Source
 # TYPED
 @dataclass(frozen=True)
 class PpoParams:
-    """Every number the trainer uses. The task only adds its environment and reward."""
+    """
+    Every number the trainer uses. The task only adds its environment and reward.
+    average_episodes: episodes in the moving averages that pick best.pt.
+    first_train_seed: training seeds start here; evaluation uses only seeds below it.
+    network_seed:     sets the first weights and the order of the minibatches.
+    """
 
     hidden_sizes: tuple[int, ...]
     init_log_std: float
@@ -37,14 +42,20 @@ class PpoParams:
     target_kl: float
     total_steps: int
     save_every_updates: int
-    # episodes in the moving averages that pick best.pt
     average_episodes: int
-    # evaluation uses seeds below this number, training seeds start here
     first_train_seed: int
-    # weights of the network and order of the minibatches
     network_seed: int
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Rejects settings that would waste a long training run.
+        Input:      None; reads the fields.
+        Output:     None.
+        Complexity: O(hidden layers) time and memory.
+        Hazards:    ValueError if a count is below 1, a minibatch would be empty, gamma,
+                    gae_lambda or clip_range is out of range, or init_log_std lies outside
+                    its limits.
+        """
         # CONTRACT
         counts = (self.num_envs, self.steps_per_env, self.epochs, self.minibatches)
         if min(*counts, *self.hidden_sizes, self.save_every_updates, self.average_episodes) < 1:

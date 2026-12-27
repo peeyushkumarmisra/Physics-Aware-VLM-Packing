@@ -7,6 +7,10 @@ Shell: start_episode, step_monitor (both change the judge's own per-episode memo
 Shapes: every item class is round seen from above, so a footprint is a disc of radius
         half_extents x and yaw does not matter. Round tops count as flat over that whole disc,
         but one round top alone never carries an item.
+Constants: heights closer than FLOAT_TOL_M count as equal, because that is float32 rounding.
+        COM_SUPPORT_RATIO is geometry, not tunable: support on at least half a disc always
+        reaches its centre. SINGLE_CONTACT metrics are judged by the worst single contact; all
+        other loads are summed over the contacts.
 """
 
 import math
@@ -38,11 +42,8 @@ from packing.schema import (
     VetoReason,
 )
 
-# heights closer than float32 rounding count as equal
 FLOAT_TOL_M = float(np.finfo(np.float32).eps)
-# geometry, not tunable: support on at least half a disc always reaches its centre
 COM_SUPPORT_RATIO = 0.5
-# judged by the worst single contact; all other loads are summed over the contacts
 SINGLE_CONTACT = frozenset({Metric.PEAK_CONTACT, Metric.SHEAR})
 SEVERITY = tuple(Status)
 BAG_AT_REST = BodyPose((0.0, 0.0, 0.0))
@@ -75,9 +76,6 @@ class _Track:
     limits: Limits
     history: list[_Step] = field(default_factory=list)
     state: ItemState = ItemState()
-
-
-# --- Checks before motion ---
 
 
 def _soft_ratio(item: Item, metric: Metric) -> float:
@@ -268,9 +266,6 @@ def _impact_excess(
             yield from _broken(body, loads)
 
 
-# --- Monitoring during motion ---
-
-
 def _measure(contacts: Sequence[Contact], rotation: np.ndarray, brittle: bool) -> _Step:
     """
     Purpose:    Turns the contacts of one step into the loads that have limits.
@@ -394,6 +389,13 @@ class PhysicsJudge:
     """Knows nominal limits always, and one episode's true limits after start_episode()."""
 
     def __init__(self, params: Params) -> None:
+        """
+        Purpose:    One judge for the gate before motion and the monitor during it.
+        Input:      params from params.yaml.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    evaluate_plan() works at once; step_monitor() needs start_episode() first.
+        """
         self._params = params
         self._tracks: dict[str, _Track] | None = None
         self._time_s = 0.0
@@ -457,7 +459,7 @@ class PhysicsJudge:
                     item_pose lists every item to check; one without contacts may be missing
                     from item_contacts. dt in s.
                     bag_pose is the pose of the bag frame, bag_vel its velocity. Pass both while
-                    the bag moves (V3 lift); None means the bag rests at the world origin.
+                    the bag moves (the lift); None means the bag rests at the world origin.
         Output:     MonitorResult with the worst status, all states and the new faults.
         Complexity: O(c + n * w) time, O(n * w) memory; c contacts, w steps in the window.
         Hazards:    RuntimeError before start_episode(). ValueError if dt is not positive.

@@ -29,20 +29,22 @@ from packing.staging import observe
 
 @dataclass(frozen=True)
 class BenchmarkParams:
-    """tunable.benchmark of params.yaml."""
+    """
+    tunable.benchmark of params.yaml.
+    item_sets:   distinct five-item orders; each needs one recorded Gemini plan.
+    repeats:     episodes per item set: new layout, jitter and true limits, same items.
+    min_gap_m:   free space between neighbours on the staging table.
+    max_replans: Gemini re-queries allowed before the arm moves.
+    workers:     simulations that run at the same time.
+    """
 
     seed: int
-    # distinct five-item orders; each needs one recorded Gemini plan
     item_sets: int
-    # episodes per item set: new layout, jitter and true limits, same items
     repeats: int
     items_per_order: int
     max_per_class: int
-    # free space between neighbours on the staging table
     min_gap_m: float
-    # Gemini re-queries allowed before the arm moves
     max_replans: int
-    # simulations that run at the same time
     workers: int
 
 

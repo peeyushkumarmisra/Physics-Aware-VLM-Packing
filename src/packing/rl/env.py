@@ -20,18 +20,20 @@ JOIN_TIMEOUT_S = 5.0
 
 
 class Transition(NamedTuple):
-    """Result of one action."""
+    """
+    Result of one action.
+    obs:        (obs_dim,) float32, only what a real robot could measure.
+    critic_obs: (critic_dim,) float32, may also hold simulator truth; the policy never sees it.
+    terminated: the task ended: success, rupture or drop.
+    truncated:  the time limit cut the episode.
+    info:       numbers for the log; on the last step it must hold "success" as 0.0 or 1.0.
+    """
 
-    # (obs_dim,) float32, only what a real robot could measure
     obs: np.ndarray
-    # (critic_dim,) float32, may also hold simulator truth; the policy never sees it
     critic_obs: np.ndarray
     reward: float
-    # the task ended: success, rupture or drop
     terminated: bool
-    # the time limit cut the episode
     truncated: bool
-    # numbers for the log; on the last step it must hold "success" as 0.0 or 1.0
     info: Mapping[str, float]
 
 
@@ -66,17 +68,21 @@ class Env(Protocol):
 
 @dataclass
 class VecStep:
-    """One step of all n environments, stacked along the first axis."""
+    """
+    One step of all n environments, stacked along the first axis.
+    obs, critic_obs:  what to act on next; already from the new episode where one ended.
+    final_critic_obs: last critic observation of the old episode, needed where the time limit
+                      struck.
+    finished:         info of every episode that ended in this step, plus its "return" and
+                      "length".
+    """
 
-    # observations to act on next; already from the new episode where one ended
     obs: np.ndarray
     critic_obs: np.ndarray
     reward: np.ndarray
     terminated: np.ndarray
     truncated: np.ndarray
-    # last critic observation of the old episode, needed where the time limit struck
     final_critic_obs: np.ndarray
-    # info of every episode that ended in this step, plus its "return" and "length"
     finished: list[dict[str, float]] = field(default_factory=list)
 
 
@@ -218,7 +224,21 @@ class VecEnv:
                 process.terminate()
 
     def __enter__(self) -> "VecEnv":
+        """
+        Purpose:    Lets a with block own the worker processes.
+        Input:      None.
+        Output:     This VecEnv.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    The workers already run since __init__, not since here.
+        """
         return self
 
     def __exit__(self, *_error) -> None:
+        """
+        Purpose:    Ends the workers even if training fails.
+        Input:      _error, exception details from the with block, ignored.
+        Output:     None, so an exception goes on.
+        Complexity: As close().
+        Hazards:    The object cannot be used again afterwards.
+        """
         self.close()

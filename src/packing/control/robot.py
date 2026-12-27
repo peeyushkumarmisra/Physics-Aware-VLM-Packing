@@ -4,6 +4,8 @@ What:  Low-level robot: turns hand velocity and grip commands into position-serv
        This is the admittance layer: measured forces shift the targets, never the torques.
 Core:  tool_rotation
 Shell: Robot (reads sensors, solves inverse kinematics and writes data.ctrl)
+Values: SEED is an elbow-up arm with the hand pointing down. PAN_SEEDS are the start angles of
+        the first joint, all around.
 """
 
 import math
@@ -24,7 +26,6 @@ from packing.sim.scene import (
     TORQUE_SENSOR,
 )
 
-# elbow-up arm with the hand pointing down; the first joint is tried all around
 SEED = np.array([0.0, -math.pi / 2, math.pi / 2, -math.pi / 2, -math.pi / 2, 0.0])
 PAN_SEEDS = np.arange(8) * math.pi / 4 - math.pi
 IK_ITERATIONS, IK_TOLERANCE, IK_MAX_STEP_RAD = 300, 1e-4, 0.2
@@ -32,15 +33,24 @@ IK_ITERATIONS, IK_TOLERANCE, IK_MAX_STEP_RAD = 300, 1e-4, 0.2
 
 @dataclass(frozen=True)
 class Command:
-    """One control step. Either grip_N (squeeze with force) or radius_m (move the fingers)."""
+    """
+    One control step. Either grip_N (squeeze with force) or radius_m (move the fingers).
+    velocity_m_per_s: (3,) hand velocity, world frame.
+    """
 
-    # (3,) hand velocity, world frame
     velocity_m_per_s: np.ndarray
     yaw_goal_rad: float
     grip_N: float | None = None  # noqa: N815
     radius_m: float | None = None
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Keeps the fingers in one mode: force or position.
+        Input:      None.
+        Output:     None.
+        Complexity: O(1) time and memory.
+        Hazards:    ValueError if both or neither of grip_N and radius_m are given.
+        """
         # CONTRACT
         if (self.grip_N is None) == (self.radius_m is None):
             raise ValueError("give either grip_N or radius_m")
@@ -48,24 +58,33 @@ class Command:
 
 @dataclass(frozen=True)
 class Sensed:
-    """What a real robot could measure. It holds no item pose and no simulator contact."""
+    """
+    What a real robot could measure. It holds no item pose and no simulator contact.
+    reference_m, position_m: (3,) commanded and measured hand position, world frame.
+    finger_radius_m, finger_force_N: (n,) pad radius and closing force of each finger.
+    finger_direction: (n, 2) outward direction of each finger, world x and y.
+    wrist_force_N, wrist_torque_N_m: (3,) low-pass filtered, sensor frame, hand weight
+    compensated.
+    """
 
-    # (3,) commanded and measured hand position, world frame
     reference_m: np.ndarray
     position_m: np.ndarray
     yaw_rad: float
-    # (n,) pad radius and closing force of each finger
     finger_radius_m: np.ndarray
     finger_force_N: np.ndarray  # noqa: N815
-    # (n, 2) outward direction of each finger, world x and y
     finger_direction: np.ndarray
-    # (3,) low-pass filtered wrist force and torque, sensor frame, hand weight compensated
     wrist_force_N: np.ndarray  # noqa: N815
     wrist_torque_N_m: np.ndarray  # noqa: N815
 
     @property
     def side_push_N(self) -> np.ndarray:  # noqa: N802
-        """(2,) sideways push of the held item on the hand, from uneven finger forces."""
+        """
+        Purpose:    Shows where the held item pushes the hand, so that the hand can give way.
+        Input:      None.
+        Output:     (2,) sideways push in N, world x and y, from uneven finger forces.
+        Complexity: O(fingers) time, O(1) memory.
+        Hazards:    Zero without contact.
+        """
         return self.finger_force_N @ self.finger_direction
 
 
@@ -73,17 +92,21 @@ def tool_rotation(yaw_rad: float) -> np.ndarray:
     """
     Purpose:    Target orientation of a hand that points straight down.
     Input:      yaw_rad about the world z axis.
-    Output:     (3, 3) float64, tool to world.
+    Output:     (3, 3) float64, tool to world. Columns: tool x in the table plane, tool y
+                mirrored, tool z down.
     Complexity: O(1) time and memory.
     Hazards:    None.
     """
     c, s = math.cos(yaw_rad), math.sin(yaw_rad)
-    # columns: tool x in the table plane, tool y mirrored, tool z down
     return np.array([[c, s, 0.0], [s, -c, 0.0], [0.0, 0.0, -1.0]])
 
 
 class Robot:
-    """Arm and fingers of one simulation."""
+    """
+    Arm and fingers of one simulation.
+    check_motion_allowed: raises HaltedError after an emergency halt, so no later command can
+    move the arm. None means no check.
+    """
 
     def __init__(self, model: mujoco.MjModel, data: mujoco.MjData, sim: SimParams) -> None:
         """
@@ -91,11 +114,12 @@ class Robot:
         Input:      model, data of the running simulation. sim.
         Output:     None. Call reset() before the first command.
         Complexity: O(1) time, O(model) memory for a second kinematics state.
-        Hazards:    KeyError if the scene has no arm.
+        Hazards:    KeyError if the scene has no arm. Inverse kinematics uses the second state, so
+                    it never disturbs the simulation. A position servo with damping lags by
+                    damping / gain seconds; _lead_s holds that time and cancels the lag.
         """
         self._model, self._data, self._p = model, data, sim.grasp
         self._gripper, self._dt = sim.gripper, sim.grasp.control_dt_s
-        # scratch state, so inverse kinematics never disturbs the simulation
         self._kin = mujoco.MjData(model)
         joints = [model.joint(name) for name in ARM_JOINTS]
         self._qpos = np.array([j.qposadr[0] for j in joints])
@@ -106,18 +130,23 @@ class Robot:
         self._fingers = np.array([model.actuator(name).id for name in names])
         self._finger_bodies = np.array([model.body(name).id for name in names])
         self._tool = model.site(TOOL_SITE).id
-        # a position servo with damping lags by damping / gain seconds; adding it cancels the lag
         gain = model.actuator_gainprm[self._arm, 0]
         self._lead_s = -model.actuator_biasprm[self._arm, 2] / gain
         self._limits = model.actuator_ctrlrange[self._arm]
         self._q = np.zeros(len(joints))
         self._position, self._yaw, self._radius = np.zeros(3), 0.0, sim.gripper.max_radius_m
         self._force, self._torque = np.zeros(3), np.zeros(3)
-        # V4: raises HaltedError after an emergency halt, so no later command can move the arm
         self.check_motion_allowed: Callable[[], None] | None = None
 
     @property
     def yaw_rad(self) -> float:
+        """
+        Purpose:    Lets planners start from the current hand angle.
+        Input:      None.
+        Output:     Commanded yaw about the world z axis, rad.
+        Complexity: O(1) time and memory.
+        Hazards:    The measured angle can lag behind it.
+        """
         return self._yaw
 
     def _pose_error(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -177,7 +206,8 @@ class Robot:
         Output:     (6,) joint angles, rad, elbow up.
         Complexity: O(seeds * iterations) time.
         Hazards:    ValueError if the pose is out of reach, or only reachable with the hand stuck
-                    in the arm. Moves the reference pose.
+                    in the arm. Moves the reference pose. The last joint only turns the hand, so
+                    it does not count when the posture closest to the seed is picked.
         """
         self._position, self._yaw = np.array(position_m, dtype=float), yaw_rad
         found = []
@@ -189,7 +219,6 @@ class Robot:
                 error, jacobian = self._pose_error(q)
                 if np.linalg.norm(error) < IK_TOLERANCE:
                     if q[2] > 0 and not self.folds_into_itself(q):
-                        # the last joint only turns the hand, so it says nothing about posture
                         found.append((float(np.abs(q - seed)[:-1].max()), tuple(q)))
                     break
                 step = self._joint_step(jacobian, error)
@@ -218,7 +247,13 @@ class Robot:
         self._force, self._torque = self._wrist()
 
     def _wrist(self) -> tuple[np.ndarray, np.ndarray]:
-        """Raw wrist force in N and torque in N m, both (3,), copied from the sensors."""
+        """
+        Purpose:    Raw wrist reading, the input of the force filter.
+        Input:      None.
+        Output:     Force in N and torque in N m, both (3,), sensor frame.
+        Complexity: O(1) time and memory.
+        Hazards:    Copied, because MuJoCo overwrites its sensor memory in the next step.
+        """
         data = self._data
         return data.sensor(FORCE_SENSOR).data.copy(), data.sensor(TORQUE_SENSOR).data.copy()
 
@@ -253,7 +288,8 @@ class Robot:
         Output:     None. Writes data.ctrl.
         Complexity: O(bodies) time for one kinematics pass.
         Hazards:    Fails loudly on NaN. HaltedError after an emergency halt. Speed limits are the
-                    controller's job, not checked here.
+                    controller's job, not checked here. The pose error already contains this
+                    step's motion, so only the rest is corrected.
         """
         p, dt = self._p, self._dt
         # NEGATIVE SPACE
@@ -267,7 +303,6 @@ class Robot:
         self._yaw += turn * dt
         error, jacobian = self._pose_error(self._q)
         twist = np.concatenate([command.velocity_m_per_s, [0.0, 0.0, turn]])
-        # the error already contains this step's motion, so only the rest is corrected
         rest = error - twist * dt
         joint_speed = self._joint_step(jacobian, twist + p.ik_gain_per_s * rest)
         self._q += joint_speed * dt

@@ -17,12 +17,15 @@ from packing.schema import BagState, Item, PlanningParams, Shape, TargetPose
 
 # TYPED
 class _Spot(NamedTuple):
-    """One free spot. Spots sort by their fields in this order, so it is the ranking rule."""
+    """
+    One free spot. Spots sort by their fields in this order, so it is the ranking rule.
+    overhang:     part of the footprint with nothing under it; keeps stacks centred.
+    corner_cells: x + y from the bottom-left corner, in whole cells so that rounding noise
+                  cannot break ties.
+    """
 
     rest_m: float
-    # part of the footprint with nothing under it; keeps stacks centred
     overhang: float
-    # x + y from the bottom-left corner, in whole cells so that rounding noise cannot break ties
     corner_cells: float
     x: float
     y: float
@@ -46,7 +49,7 @@ def _footprint(item: Item, yaw: float) -> tuple[np.ndarray, bool]:
 
 def _disc_overlap(dist: np.ndarray, r: float, radii: np.ndarray) -> np.ndarray:
     """
-    Purpose:    Exact support area between round items, which are all items of V1.
+    Purpose:    Exact support area between round items, which every item class is.
     Input:      dist (m, n) float64 m, centre distances. r in m. radii (n,) float64 m.
     Output:     (m, n) float64 m^2, area shared by the two discs.
     Complexity: O(m * n) time and memory.

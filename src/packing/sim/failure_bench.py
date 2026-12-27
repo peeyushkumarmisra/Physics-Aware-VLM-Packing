@@ -4,6 +4,8 @@ What:  Breaks items on purpose in MuJoCo, to see if the monitor blames the right
        halts. ISOLATED tests one metric at a time; REALISTIC keeps every limit as it is.
 Core:  isolate_limits, press_load
 Shell: load_bench_params, run_failure
+Values: QPOS_* and QVEL_* describe a free joint: position (3) then quaternion (4), and linear (3)
+        then angular (3) velocity.
 """
 
 import math
@@ -35,7 +37,6 @@ from packing.sim.params import SimParams
 
 CULPRIT_NUMBER, BYSTANDER_NUMBER = 1, 2
 PRESSER_ID = "coke_can_01"
-# free joint: position (3) then quaternion (4); linear (3) then angular (3) velocity
 QPOS_SIZE, QVEL_SIZE = 7, 6
 QPOS_QUAT, QVEL_ANGULAR = slice(3, 7), slice(3, 6)
 X, Y, Z = range(3)
@@ -110,6 +111,14 @@ class BenchParams:
     bystanders: tuple[tuple[ItemClass, TargetPose], ...]
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Stops a bad forced_failures block before a simulation starts.
+        Input:      None.
+        Output:     None.
+        Complexity: O(fields) time and memory.
+        Hazards:    ValueError on a float that is not positive or on ratios in the wrong order. A
+                    number that YAML reads as an integer skips the sign check.
+        """
         # CONTRACT
         if min(v for v in vars(self).values() if isinstance(v, float)) <= 0:
             raise ValueError("forced_failures numbers must be positive")

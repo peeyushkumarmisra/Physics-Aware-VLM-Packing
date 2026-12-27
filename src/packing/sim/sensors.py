@@ -48,10 +48,10 @@ def body_motion(
     Output:     World pose and world velocity of the body frame.
     Complexity: O(1) time and memory.
     Hazards:    The rotation is copied, because MuJoCo reuses its memory in the next step.
+                mj_objectVelocity() puts the angular part first.
     """
     velocity = np.zeros(6)
     mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_XBODY, body, velocity, 0)
-    # MuJoCo puts the angular part first
     angular, linear = np.split(velocity, 2)
     pose = BodyPose(tuple(data.xpos[body].tolist()), data.xmat[body].reshape(3, 3).copy())
     return pose, BodyVelocity(tuple(linear.tolist()), tuple(angular.tolist()))
@@ -66,20 +66,20 @@ class SensorAdapter:
         Input:      scene.
         Output:     None.
         Complexity: O(geoms) time and memory.
-        Hazards:    Build a new adapter for each new scene.
+        Hazards:    Build a new adapter for each new scene. The arm may be missing, as in the
+                    physics checks. Anything unknown, such as table, test box or egg cup, counts
+                    as a container.
         """
         self._scene, model = scene, scene.model
         item_of_body = {body: item_id for item_id, body in scene.item_bodies.items()}
         root_source = {body: ContactSource.NEIGHBOR_ITEM for body in item_of_body}
         arm = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, ARM_BODY)
-        # the physics checks run without an arm
         if arm >= 0:
             root_source[arm] = ContactSource.GRIPPER
         if model.body(scene.bag_body).name == POLYBAG:
             root_source[scene.bag_body] = ContactSource.BAG_WALL
         bodies = model.geom_bodyid
         self._item_of_geom = [item_of_body.get(int(b)) for b in bodies]
-        # anything unknown, such as table, test box or egg cup, is a container
         self._source_of_geom = [
             root_source.get(int(model.body_rootid[b]), ContactSource.CONTAINER) for b in bodies
         ]
@@ -90,13 +90,13 @@ class SensorAdapter:
         Input:      data after mj_step.
         Output:     SensorFrame with every item; an untouched item has an empty contact list.
         Complexity: O(contacts + items) time and memory.
-        Hazards:    A contact between two items appears once for each of them.
+        Hazards:    A contact between two items appears once for each of them. A flex contact has
+                    geom -1 and would be read wrongly; this project uses no flex.
         """
         model = self._scene.model
         contacts: dict[str, list[Contact]] = {i: [] for i in self._scene.items}
         wrench = np.zeros(6)
         for index, (first, second) in enumerate(data.contact.geom.tolist()):
-            # a flex contact has no geom and is marked with -1; this project uses none
             touched = (
                 (self._item_of_geom[first], self._source_of_geom[second]),
                 (self._item_of_geom[second], self._source_of_geom[first]),

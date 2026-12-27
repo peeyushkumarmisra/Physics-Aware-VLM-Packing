@@ -32,11 +32,12 @@ log = logging.getLogger("run_lift")
 
 def main() -> None:
     """
-    Purpose:    Quick look at the V3 lift, by eye or in numbers.
+    Purpose:    Quick look at the lift, by eye or in numbers.
     Input:      Command line: --arm, --viewer, --seed, --squeeze (N m on each panel).
     Output:     None. Logs the result.
     Complexity: One lift.
     Hazards:    A solver blow-up ends in RuntimeError. --squeeze works without --arm only.
+                --arm leaves out the egg, which would fall over before the arm arrives.
     """
     parser = argparse.ArgumentParser(description="Lift the packed demo bag once.")
     parser.add_argument("--arm", action="store_true", help="use the arm, not the moving handle")
@@ -53,7 +54,6 @@ def main() -> None:
     bag, lift, judge = load_bag_params(path), load_lift_params(path), PhysicsJudge(params)
     placed = packed_items(params, rig_params)
     if args.arm:
-        # the egg would fall over before the arm arrives
         placed = tuple(p for p in placed if p.item.profile.cls is not ItemClass.LOOSE_EGG)
     items = [p.item for p in placed]
     limits = sample_true_limits(items, params.limit_spread, np.random.default_rng(args.seed))

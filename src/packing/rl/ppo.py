@@ -94,10 +94,24 @@ class Collector:
     """Keeps the current observations between rollouts, so episodes may span updates."""
 
     def __init__(self, envs: VecEnv, device: torch.device) -> None:
+        """
+        Purpose:    Takes over the first observations, which VecEnv has already made.
+        Input:      envs, running. device the networks are on.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    Use one Collector per VecEnv; a second one would start from stale observations.
+        """
         self._envs, self._device = envs, device
         self._obs, self._critic_obs = envs.first_obs, envs.first_critic_obs
 
     def _tensor(self, array: np.ndarray) -> torch.Tensor:
+        """
+        Purpose:    Moves simulator output to where the networks are.
+        Input:      array of any shape.
+        Output:     float32 tensor of the same shape on the device.
+        Complexity: O(array size) time and memory.
+        Hazards:    On the CPU a float32 array shares its memory with the tensor.
+        """
         return torch.as_tensor(array, dtype=torch.float32, device=self._device)
 
     @torch.no_grad()
@@ -245,6 +259,7 @@ def train(
     Complexity: O(total_steps) simulation steps.
     Hazards:    ValueError if a checkpoint does not fit the task, or if run_dir already holds a
                 run and resume is off. Ctrl+C loses at most save_every_updates updates.
+                A resumed run moves its first seed up by the steps done, to get new episodes.
     """
     latest, best, log_path = run_dir / LATEST, run_dir / BEST, run_dir / LOG
     # CONTRACT
@@ -259,7 +274,6 @@ def train(
     steps, updates, best_score = 0, 0, (-1.0, -float("inf"))
     if saved:
         steps, updates, best_score = saved["steps"], saved["updates"], tuple(saved["best_score"])
-    # a resumed run continues with seeds it has not used yet
     first_seed = params.first_train_seed + steps
     recent: deque[dict[str, float]] = deque(maxlen=params.average_episodes)
     with VecEnv(env_target, params_path, params.num_envs, first_seed) as envs:

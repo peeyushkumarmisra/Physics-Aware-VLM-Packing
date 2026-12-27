@@ -4,6 +4,8 @@ What:  Scripted pick and place: hover, descend, close, lift, carry, lower, relea
        It feels its way by forces alone; it never asks the simulator where the item is.
 Core:  corrected
 Shell: ScriptedGrasp.command (moves the state machine forward)
+Values: CONTACT_PHASES are the phases in which touch decides the outcome. Only there may a
+        learned policy correct the script.
 """
 
 import math
@@ -32,23 +34,24 @@ class Phase(StrEnum):
     DONE = "done"
 
 
-# phases in which touch decides the outcome; only here may a learned policy correct the script
 CONTACT_PHASES = (Phase.DESCEND, Phase.CLOSE, Phase.LIFT, Phase.LOWER, Phase.RELEASE)
 CARRYING = (Phase.LIFT, Phase.TO_PLACE, Phase.ENTER, Phase.LOWER)
 
 
 @dataclass(frozen=True)
 class GraspGoal:
-    """One pick and place in the world frame. Points are the item centre."""
+    """
+    One pick and place in the world frame. Points are the item centre.
+    entry_m: where the item passes the bag rim.
+    grip_N: wanted force per finger.
+    """
 
     pick_m: Vec3
     place_m: Vec3
-    # where the item passes the bag rim
     entry_m: Vec3
     place_yaw_rad: float
     item_radius_m: float
     item_weight_N: float  # noqa: N815
-    # wanted force per finger
     grip_N: float  # noqa: N815
     approach_speed_m_per_s: float
 
@@ -73,13 +76,17 @@ def corrected(
 
 
 class ScriptedGrasp:
-    """State machine for one item. Read phase, completed and goal; change nothing from outside."""
+    """
+    State machine for one item. Read phase, completed and goal; change nothing from outside.
+    failure: why the pick was given up; empty if it was not.
+    """
 
     def __init__(self, goal: GraspGoal, grasp: GraspParams, gripper: GripperParams) -> None:
         """
         Purpose:    Plans the waypoints around the bag rim and the neighbours in the staging area.
         Input:      goal. grasp, gripper.
-        Output:     None.
+        Output:     None. The way into the bag goes down past the rim, sideways to the slot, then
+                    straight down.
         Complexity: O(1) time and memory.
         Hazards:    ValueError if the item is too wide for the hand.
         """
@@ -89,7 +96,6 @@ class ScriptedGrasp:
         self.goal, self._p, self._gripper = goal, grasp, gripper
         self.phase = Phase.TO_PICK
         self.completed = False
-        # why the pick was given up; empty if it was not
         self.failure = ""
         self.phase_time_s = 0.0
         self.grip_N = goal.grip_N
@@ -101,7 +107,6 @@ class ScriptedGrasp:
         gate = np.array([pick[0], grasp.gate_y_m, grasp.travel_height_m])
         self._hover = np.array([pick[0], pick[1], grasp.hover_height_m])
         self._above = np.array([entry[0], entry[1], grasp.travel_height_m])
-        # down past the rim, sideways to the slot, then straight down
         beside = np.array([place[0], place[1], entry[2]])
         self._inward = [entry, beside, place + np.array([0.0, 0.0, grasp.approach_height_m])]
         self._pick, self._place = pick, place
@@ -110,11 +115,24 @@ class ScriptedGrasp:
 
     @property
     def target_m(self) -> np.ndarray:
-        """(3,) world point the current phase works towards: the pick or the slot."""
+        """
+        Purpose:    Tells the policy how far the hand is from where it should end up.
+        Input:      None.
+        Output:     (3,) world point in m: the pick until the grip has closed, then the slot.
+        Complexity: O(1) time and memory.
+        Hazards:    Returns the script's own array; do not change it.
+        """
         picking = self.phase in (Phase.TO_PICK, Phase.DESCEND, Phase.CLOSE)
         return self._pick if picking else self._place
 
     def _enter(self, phase: Phase) -> None:
+        """
+        Purpose:    Starts a phase with fresh timers and from standstill.
+        Input:      phase to enter.
+        Output:     None.
+        Complexity: O(1) time and memory.
+        Hazards:    None.
+        """
         self.phase, self.phase_time_s = phase, 0.0
         self._speed, self._held_s = 0.0, 0.0
 
@@ -178,7 +196,13 @@ class ScriptedGrasp:
         return np.array([velocity[0], velocity[1], 0.0])
 
     def _waited(self, condition: bool, seconds: float) -> bool:
-        """True once condition has been true without a break for the given time in s."""
+        """
+        Purpose:    Keeps one noisy reading from ending a phase.
+        Input:      condition of this control step. seconds it has to last.
+        Output:     True once condition has held without a break for that long.
+        Complexity: O(1) time and memory.
+        Hazards:    Call it at most once per control step, because it counts time.
+        """
         self._held_s = self._held_s + self._p.control_dt_s if condition else 0.0
         return self._held_s >= seconds
 
@@ -189,6 +213,13 @@ class ScriptedGrasp:
         Output:     Command. In phase DONE it holds still.
         Complexity: O(1) time and memory.
         Hazards:    Call it exactly once per control step, because it counts time.
+                    A warning lowers the grip by one step only, so it never falls below what
+                    carries the item.
+                    The last part of ENTER has no fixed side position, so that the item can slide
+                    along a wall.
+                    LOWER stays slow enough to brake to the touch speed. After a warning a
+                    lighter touch ends it, but the weight must rest below.
+                    The wrist turns to the slot angle only in TO_PLACE, high above the table.
         """
         p, still = self._p, np.zeros(3)
         self.phase_time_s += p.control_dt_s
@@ -199,7 +230,6 @@ class ScriptedGrasp:
             self._give_up(sensed, "lost the item")
         holding = self.phase in (Phase.CLOSE, *CARRYING)
         if warned and holding:
-            # one step back only, so the grip never falls below what carries the item
             self.grip_N = max(
                 min(self.grip_N, self.goal.grip_N * p.yield_grip_ratio),
                 self.goal.grip_N / p.grip_safety,
@@ -251,7 +281,6 @@ class ScriptedGrasp:
                 goal = self._path[0]
                 last = len(self._path) == 1
                 if last:
-                    # hold no side position, so that the item can slide along a wall
                     goal = np.array([*sensed.reference_m[:2], goal[2]])
                 velocity, arrived = self._go(
                     sensed, goal, p.near_speed_m_per_s * ease, p.accel_m_per_s2
@@ -270,14 +299,12 @@ class ScriptedGrasp:
                 bottom = self._place[2] - p.overtravel_m
                 goal = np.array([*sensed.reference_m[:2], bottom])
                 height = max(0.0, sensed.reference_m[2] - self._place[2] - p.touch_zone_m)
-                # fastest speed that can still brake to the touch speed
                 slow = math.sqrt(p.touch_speed_m_per_s**2 + 2 * p.contact_accel_m_per_s2 * height)
                 speed = min(self.goal.approach_speed_m_per_s, slow) * ease
                 velocity, arrived = self._go(sensed, goal, speed, p.contact_accel_m_per_s2)
                 velocity = velocity + self._give_way(
                     sensed, self._place, p.lateral_stiffness_N_per_m
                 )
-                # after a warning a lighter touch is enough, but the weight must rest below
                 carried = p.touch_weight_share * self.goal.item_weight_N
                 if arrived or touch >= max(p.touch_force_N * ease, carried):
                     self._touch_z = float(sensed.position_m[2])
@@ -301,7 +328,6 @@ class ScriptedGrasp:
                 )
                 if arrived:
                     self._enter(Phase.DONE)
-        # the wrist turns towards the slot angle only while the item is high above the table
         yaw = sensed.yaw_rad if self.phase is not Phase.TO_PLACE else self.goal.place_yaw_rad
         if self.phase in (Phase.CLOSE, *CARRYING):
             return Command(velocity, yaw, grip_N=self.grip_N)

@@ -3,6 +3,7 @@ lift_rig.py
 What:  Test bench for the lift without an arm: table, packed bag and a simple moving handle.
 Core:  packed_items
 Shell: load_rig_params, build_rig_scene, NoJudge, LiftRig (owns one running simulation)
+Names: body CARRIAGE stands in for the arm.
 """
 
 import math
@@ -42,7 +43,6 @@ from packing.sim.params import SimParams
 from packing.sim.scene import Scene, build_scene
 from packing.sim.world import World
 
-# stands in for the arm
 CARRIAGE = "carriage"
 AXES = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, 0.0, 1.0)}
 
@@ -61,6 +61,14 @@ class RigParams:
     layout: tuple[tuple[ItemClass, TargetPose], ...]
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Stops a bad lift_rig block before a scene is built.
+        Input:      None.
+        Output:     None.
+        Complexity: O(1) time and memory.
+        Hazards:    ValueError on a value out of range. Only settle_s and squeeze_rise_m may be
+                    zero. The layout is not checked.
+        """
         # CONTRACT
         positive = (
             self.carriage_mass_kg,
@@ -109,10 +117,10 @@ def _add_carriage(
     Input:      spec to edit. rig. position, (3,) start in the world, m. bag, for the drawn size.
     Output:     None.
     Complexity: O(1) time and memory.
-    Hazards:    Actuator targets are relative to the start position.
+    Hazards:    Actuator targets are relative to the start position. The body is drawn inside the
+                handle and touches nothing.
     """
     carriage = spec.worldbody.add_body(name=CARRIAGE, pos=position, gravcomp=1)
-    # drawn inside the handle and touches nothing
     carriage.add_geom(
         type=mujoco.mjtGeom.mjGEOM_BOX,
         size=np.array(bag.handle_half_extents_m) / 2,
@@ -214,13 +222,14 @@ class LiftRig:
         Input:      None.
         Output:     None.
         Complexity: O(settle_s / timestep) physics steps.
-        Hazards:    Verdicts during settling are dropped; V2 judges real placements.
+        Hazards:    Verdicts during settling are dropped; GraspExecutor judges real placements.
+                    The handle may sink a little into its post, so the carriage meets it where
+                    it is.
         """
         self._judge.start_episode(self._items, self._true_limits)
         for _ in range(round(self._rig.settle_s / self.model.opt.timestep)):
             self.world.step()
         self._judge.start_episode(self._items, self._true_limits)
-        # the handle may have sunk a little into its post; meet it where it is
         self.move_handle(tuple(self.data.body(HANDLE).xpos.tolist()))
         grasp_handle(self.model, self.data)
 

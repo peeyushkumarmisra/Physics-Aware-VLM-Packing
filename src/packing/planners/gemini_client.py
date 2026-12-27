@@ -44,6 +44,13 @@ class GeminiParams:
     timeout_s: float
 
     def __post_init__(self) -> None:
+        """
+        Purpose:    Finds a bad gemini block before any API call.
+        Input:      None; reads the fields.
+        Output:     None.
+        Complexity: O(1) time, O(1) memory.
+        Hazards:    ValueError if model is empty or timeout_s is not positive.
+        """
         # CONTRACT
         if not self.model or self.timeout_s <= 0:
             raise ValueError("gemini needs a model name and a positive timeout_s")

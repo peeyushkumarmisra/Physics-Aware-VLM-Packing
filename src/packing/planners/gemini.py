@@ -7,6 +7,8 @@ Cache: one file per request, named after cache_key(). The key leaves out the pos
        because they change every episode and no cached plan would ever be found again. The price:
        a cached order cannot react to where items lie, and it stays in use after the prompt or
        the nominal profiles in params.yaml change. Delete the file to ask again.
+Client: takes the prompt and a PNG of the staging area or None, and returns JSON text.
+Digits: POSITION_DIGITS rounds prompt positions to whole millimetres; the jitter is larger.
 """
 
 import hashlib
@@ -19,12 +21,10 @@ from pathlib import Path
 from packing.planners.base import PlannerError, check_plan
 from packing.schema import ItemState, Plan, PlanRequest, item_contract
 
-# (prompt, PNG of the staging area or None) -> JSON text
 Client = Callable[[str, bytes | None], str]
 
 SCHEMA_VERSION = 1
 JSON_INDENT = 4
-# prompt positions in whole millimetres; the jitter is larger than that
 POSITION_DIGITS = 3
 
 PROMPT = """\
@@ -140,8 +140,9 @@ class GeminiPlanner:
     ) -> None:
         """
         Purpose:    Same planner for offline runs (cache only) and live runs (cache, then client).
-        Input:      cache_dir, folder of the JSON plans. client, callable that asks Gemini; V5
-                    supplies it. model, name of the model behind client, kept in the cache file.
+        Input:      cache_dir, folder of the JSON plans. client, callable that asks Gemini,
+                    such as GeminiClient. model, name of the model behind client, kept in the
+                    cache file.
         Output:     None.
         Complexity: O(1) time, O(1) memory.
         Hazards:    Whatever client returns is cached with origin "gemini". Give a fake client a

@@ -1,12 +1,12 @@
 # params.yaml: every number the code uses. Code reads names from here, never raw numbers.
-# Each block has source: "estimate" (our guess, to calibrate in V2) or "literature".
+# Each block has source: "estimate" (a guess, not measured) or "literature".
 # --- Baseline ---
 # safe to change: gains, thresholds, rates
 tunable: # :ST:
     # --- Project additions ---
     monitor: # :SP:
         source: estimate # :SP:
-        # sliding window for force, shear and force rate (spec: 10 to 20 ms)
+        # sliding window for force, shear and force rate
         window_s: 0.015 # :SP:
         # horizontal speed of an item nobody holds, above which it counts as rolling away
         rolling_speed_m_per_s: 0.3 # :SP:
@@ -26,7 +26,7 @@ tunable: # :ST:
         max_slots: 20 # :SP:
     staging: # :SP:
         source: estimate # :SP:
-        # Gaussian position noise per axis (spec: 3 to 5 mm)
+        # Gaussian position noise per axis
         position_jitter_std_m: 0.004 # :SP:
         yaw_jitter_std_rad: 0.0 # :SP:
         # chance that perception reports a wrong class
@@ -91,7 +91,7 @@ tunable: # :ST:
             - [tomato, 0.060, 0.030, 0.128] # :SP:
             - [loose_egg, 0.000, 0.000, 0.129] # :SP:
     forced_failures: # :SP:
-        # V4 bench: ways to break an item on purpose
+        # test bench: ways to break an item on purpose
         source: estimate # :SP:
         # a forced load goes this far past the hidden limit; for bruising it stays below it
         overload_ratio: 1.15 # :SP:
@@ -335,7 +335,7 @@ fixed: # :ST:
         table_half_extents_m: [0.60, 0.55, 0.02] # :SP:
         arm_base_m: [0.40, 0.10, 0.20] # :SP:
         pedestal_radius_m: 0.08 # :SP:
-        # rigid test box around the bag volume, used until the V3 polybag takes its place
+        # rigid test box around the bag volume, used where no polybag is needed, such as grasp training
         box_wall_m: 0.005 # :SP:
         # ring that keeps a staged egg upright
         egg_cup_height_m: 0.012 # :SP:

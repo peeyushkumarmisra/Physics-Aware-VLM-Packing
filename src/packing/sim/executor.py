@@ -4,6 +4,8 @@ What:  Phase 2: carries out approved pick-and-place steps in MuJoCo and watches 
        The same loop runs the script, the learned policy and the training.
 Core:  none
 Shell: GraspRun, GraspExecutor, make_executor
+Values: REPORT_PHASE is what the halt report calls the phases of the script; all others are
+        "place".
 """
 
 from collections.abc import Callable, Sequence
@@ -44,7 +46,6 @@ from packing.sim.world import World
 from packing.visibility import StagingView
 
 POLICY_TASK = "grasp"
-# what the halt report calls the phases of the script; all others are "place"
 REPORT_PHASE = {
     Phase.TO_PICK: HaltPhase.GRASP,
     Phase.DESCEND: HaltPhase.GRASP,
@@ -67,6 +68,14 @@ class GraspRun:
         sim: SimParams,
         view: StagingView,
     ) -> None:
+        """
+        Purpose:    Prepares the bookkeeping of one pick and place.
+        Input:      world, robot, sim. script with the goal of this step. step, the approved
+                    PackStep. view of the staging area, which loses the item once it is carried.
+        Output:     None.
+        Complexity: O(1) time and memory.
+        Hazards:    Takes one sensor reading, which advances the force filter of the robot.
+        """
         self._view = view
         self.world, self.robot, self.script, self.step = world, robot, script, step
         self._sim = sim
@@ -82,6 +91,13 @@ class GraspRun:
 
     @property
     def finished(self) -> bool:
+        """
+        Purpose:    Tells the caller when to stop calling advance().
+        Input:      None.
+        Output:     True after a rupture or once the script is DONE.
+        Complexity: O(1) time and memory.
+        Hazards:    True does not mean success; use outcome().
+        """
         return self.status is Status.RUPTURE or self.script.phase is Phase.DONE
 
     def observation(self) -> np.ndarray:
@@ -123,12 +139,18 @@ class GraspRun:
                 self.warned_now, self.status = True, Status.WARNING
 
     def _tick(self, action: np.ndarray, max_speed: float, max_grip_change: float) -> None:
-        """One control step: sense, decide, correct, move, then run the physics."""
+        """
+        Purpose:    One control step: sense, decide, correct, move, then run the physics.
+        Input:      action (4,) in [-1, 1]. max_speed in m/s and max_grip_change, both at action 1.
+        Output:     None. Updates sensed and the results of _physics().
+        Complexity: O(substeps) physics steps.
+        Hazards:    Once the item is carried it leaves the staging view, and from then on nothing
+                    may ask where it is. The action counts in CONTACT_PHASES only.
+        """
         self.sensed = self.robot.sense()
         command = self.script.command(self.sensed, self.warned_now)
         self.world.phase = REPORT_PHASE.get(self.script.phase, HaltPhase.PLACE)
         if self.script.phase in CARRYING:
-            # out of the staging area: from now on nothing may ask where the item is
             self._view.release(self.step.item.item_id)
         if self.script.phase in CONTACT_PHASES:
             command = corrected(command, action, max_speed, max_grip_change)
@@ -258,7 +280,9 @@ class GraspExecutor:
         Input:      step from run_episode().
         Output:     GraspRun, not yet moving.
         Complexity: As best_yaw().
-        Hazards:    Uses planned slots of earlier items, never their real poses in the bag.
+        Hazards:    Uses planned slots of earlier items, never their real poses in the bag. Items
+                    stand on the table, so the pick height comes from the data sheet, not from
+                    the noisy camera.
         """
         sim, profile = self._sim, step.item.profile
         radius, _, half_height = profile.half_extents_m
@@ -285,7 +309,6 @@ class GraspExecutor:
             np.array(bag.position_m) + bag.rotation @ np.array(point)
             for point in ((target.x, target.y, target.z), entry)
         )
-        # items stand on the table, so the height comes from the data sheet, not the noisy camera
         pick_z = self._params.staging_area.center_m[2] + half_height
         goal = GraspGoal(
             pick_m=(step.pick.position_m[0], step.pick.position_m[1], pick_z),
@@ -361,7 +384,8 @@ def make_executor(
                 visuals, False leaves out the arm meshes.
     Output:     GraspExecutor for one episode.
     Complexity: O(items) time, plus loading the arm.
-    Hazards:    The policy needs PyTorch, the script does not.
+    Hazards:    The policy needs PyTorch. It is imported only when policy_path is given, so a
+                scripted run works without it.
     """
     sim = load_sim_params(params_path)
     bag, lift = load_bag_params(params_path), load_lift_params(params_path)
@@ -370,7 +394,6 @@ def make_executor(
     )
     if policy_path is None:
         return GraspExecutor(params, sim, scene, judge, bag=bag, lift=lift)
-    # imported here, so a scripted run works without PyTorch
     from packing.rl.grasp_params import load_grasp_env_params
     from packing.rl.policy import load_policy
 

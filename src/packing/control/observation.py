@@ -23,7 +23,6 @@ def observation_size(fingers: int) -> int:
     Complexity: O(1) time and memory.
     Hazards:    Change it together with grasp_observation(), which checks it.
     """
-    # phases, time | hand error, fingers, wrist force and torque | item | last action
     motion = 2 * AXES + 2 * fingers + 2 + 2 * AXES
     item = AXES + 1 + 4
     return len(CONTACT_PHASES) + 1 + motion + item + ACT_DIM
@@ -36,7 +35,9 @@ def grasp_observation(
     Purpose:    Gives the policy only what a real robot would know: its sensors, the phase, and
                 the nominal data sheet of the item. True limits and item poses stay hidden.
     Input:      sensed. script. profile with nominal limits. last_action (4,).
-    Output:     (observation_size(fingers),) float32. Lengths are scaled to centimetres.
+    Output:     (observation_size(fingers),) float32. Order: phases, phase time, hand error,
+                fingers, side push, wrist force and torque, item, last action. Lengths are
+                scaled to centimetres.
     Complexity: O(fingers) time and memory.
     Hazards:    Any change here makes old checkpoints useless.
     """

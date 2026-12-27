@@ -53,11 +53,11 @@ def bar_yaw(current_rad: float, fingers: int) -> float:
     Output:     Nearest good yaw, rad; the bar lies along world y.
     Complexity: O(1) time and memory.
     Hazards:    ValueError for an even number of fingers, where a finger could meet the bar end.
+                The bar looks the same from both sides, which halves the period of the hand.
     """
     # CONTRACT
     if fingers % 2 == 0:
         raise ValueError("the handle grip needs an odd number of fingers")
-    # the bar looks the same from both sides, which halves the period of the hand
     period = math.pi / fingers
     return round(current_rad / period) * period
 
@@ -111,19 +111,19 @@ def lift_with_arm(
     force_window_s: float,
 ) -> StepOutcome:
     """
-    Purpose:    Last act of an episode: the arm carries the packed bag.
+    Purpose:    Last act of an episode: the arm carries the packed bag. The hand first goes over
+                the handle at travel height, then straight down around it.
     Input:      world, robot, sim, lift, bag. weight_N expected on the handle. force_window_s.
     Output:     StepOutcome; completed is False if the handle was not reached or the bag was
                 put down again.
     Complexity: O(simulated time) physics steps.
-    Hazards:    The grip is a switched weld, not finger friction, as the specification allows.
+    Hazards:    The grip is a switched weld, not finger friction.
                 RuntimeError on a solver blow-up.
     """
     log, data, start_s = LiftLog(), world.data, world.data.time
     handle = data.body(HANDLE).xpos.copy()
     yaw = bar_yaw(robot.yaw_rad, sim.gripper.fingers)
     above = np.array([handle[0], handle[1], sim.grasp.travel_height_m])
-    # first over the handle at travel height, then straight down around it
     route = ((above, sim.grasp.free_speed_m_per_s), (handle, sim.grasp.near_speed_m_per_s))
     for goal, speed in route:
         if not _move_hand(world, robot, sim, lift, log, goal, yaw, speed):

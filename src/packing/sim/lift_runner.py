@@ -23,14 +23,16 @@ SEVERITY = tuple(Status)
 # TYPED
 @dataclass(frozen=True)
 class LiftResult:
-    """outcome goes to the benchmark; the rest explains it."""
+    """
+    outcome goes to the benchmark; the rest explains it.
+    rise_m: how far the bag floor rose.
+    peak_pull_N: strongest downward pull on the handle, averaged over the force window.
+    """
 
     outcome: StepOutcome
     phase: LiftPhase
     yields: int
-    # how far the bag floor rose, m
     rise_m: float
-    # strongest downward pull on the handle, averaged over the force window, N
     peak_pull_N: float  # noqa: N815
 
 

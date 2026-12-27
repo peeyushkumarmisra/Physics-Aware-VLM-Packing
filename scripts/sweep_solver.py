@@ -105,13 +105,13 @@ def drop(params: Params, sim: SimParams, item: Item, speed: float, below: Item |
                 below, item it lands on, or None.
     Output:     Row for the table: resting load as a share of m * g, spikes, first limit.
     Complexity: O(drop_time / timestep) physics steps.
-    Hazards:    On a round top the item may roll off; then rest_ratio is far from 1.
+    Hazards:    On a round top the item may roll off; then rest_ratio is far from 1. The item
+                starts one step above the surface, so speed is the touchdown speed.
     """
     bottom, packed = 0.0, []
     if below is not None:
         half = below.profile.half_extents_m[2]
         packed, bottom = [PlacedItem(below, TargetPose(0.0, 0.0, half))], 2 * half
-    # one touchdown happens after the first step, so speed is the touchdown speed
     height = bottom + item.profile.half_extents_m[2] + speed * sim.solver.timestep_s
     scene = build_scene(
         params, sim, (), [*packed, PlacedItem(item, TargetPose(0, 0, height))], with_arm=False
@@ -154,12 +154,12 @@ def main() -> None:
     Output:     runs/sweep/solver_sweep.csv, and the settings sorted by quality on stdout.
     Complexity: O(settings * items) drops.
     Hazards:    A setting with the time constant floor active is softer than the item's
-                stiffness; the column floor_active marks it.
+                stiffness; the column floor_active marks it. The stacking drops land on the
+                stiffest item, the can, because its flat top is a fair support.
     """
     params, base = load_params(ROOT / "params.yaml"), load_sim_params(ROOT / "params.yaml")
     speed = params.planning.approach_speeds_m_per_s[0]
     items = [Item(f"{cls}_01", profile) for cls, profile in params.profiles.items()]
-    # the can has a flat top, so it is the fair support for the stacking test
     support = max(items, key=lambda item: item.profile.stiffness_N_per_m)
     sweep, rows, quality = base.sweep, [], []
     settings = itertools.product(

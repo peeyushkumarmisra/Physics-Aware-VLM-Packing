@@ -4,6 +4,8 @@ What:  Builds the MuJoCo model: UR5e arm, 3-finger gripper, table, bag stand-in 
 Core:  item_solref, egg_cup_radius, staging_layout
 Shell: add_test_box, build_gripper, build_scene (they edit or compile a model)
 Names: bodies "arm/...", "arm/hand/..."; each item body and geom is named after its item_id.
+Values: HARD is the contact priority of table and walls. It is below that of the items, so an
+        item touching them keeps its own softness and friction.
 """
 
 import math
@@ -60,7 +62,6 @@ COLORS = {
     ItemClass.TOILET_PAPER: (0.96, 0.96, 0.96, 1.0),
     ItemClass.COKE_CAN: (0.70, 0.05, 0.08, 1.0),
 }
-# table and walls are hard: an item touching them keeps its own softness and friction
 HARD = -1
 GRAY, DARK, PAD_COLOR, GLASS = (
     (0.65, 0.65, 0.68, 1.0),
@@ -72,13 +73,15 @@ GRAY, DARK, PAD_COLOR, GLASS = (
 
 @dataclass(frozen=True)
 class Scene:
-    """Compiled model plus the lookups every other module needs."""
+    """
+    Compiled model plus the lookups every other module needs.
+    item_bodies: item_id to body id.
+    bag_body: body whose frame is the bag frame, the polybag if present, else the test box.
+    """
 
     model: mujoco.MjModel
     items: Mapping[str, Item]
-    # item_id -> body id
     item_bodies: Mapping[str, int]
-    # body whose frame is the bag frame: V3's polybag if present, else the test box
     bag_body: int
 
 
@@ -116,7 +119,8 @@ def staging_layout(items: Sequence[Item], area: Area, spacing_m: float) -> tuple
     """
     Purpose:    Simple grid of upright items for demos, tests and training.
     Input:      items. area, staging area in the world frame. spacing_m between item centres.
-    Output:     One StagedItem per item, standing on the table, row by row.
+    Output:     One StagedItem per item, standing on the table, row by row. The first row is the
+                one closest to the bag.
     Complexity: O(n) time and memory.
     Hazards:    ValueError if the items do not fit into the area.
     """
@@ -128,7 +132,6 @@ def staging_layout(items: Sequence[Item], area: Area, spacing_m: float) -> tuple
     for i, item in enumerate(items):
         row, column = divmod(i, columns)
         x = area.center_m[0] + (column - (columns - 1) / 2) * spacing_m
-        # the first row is the one closest to the bag
         y = area.center_m[1] + ((rows - 1) / 2 - row) * spacing_m
         staged.append(StagedItem(item, (x, y, area.center_m[2] + item.profile.half_extents_m[2])))
     return tuple(staged)
@@ -136,7 +139,7 @@ def staging_layout(items: Sequence[Item], area: Area, spacing_m: float) -> tuple
 
 def add_test_box(spec: mujoco.MjSpec, size_m: Vec3, wall_m: float) -> None:
     """
-    Purpose:    Rigid open box with the inner size of the bag. V3's polybag replaces it.
+    Purpose:    Rigid open box with the inner size of the bag, used when there is no polybag.
     Input:      spec to edit. size_m, inner size. wall_m, thickness.
     Output:     None. Adds the body "test_box"; its frame is the bag frame, floor on the table.
     Complexity: O(1) time and memory.
@@ -170,6 +173,8 @@ def build_gripper(params: GripperParams) -> mujoco.MjSpec:
                 hold the pad radius in m. Site "tool" is in the middle between the pads.
     Complexity: O(fingers) time and memory.
     Hazards:    The finger position servo is the finger's spring: gain times lag is the grip.
+                The x axis of each finger points outwards. The pad decides friction and
+                softness, whatever it touches. The rail is only drawn: no mass, no contact.
     """
     p, hand = params, mujoco.MjSpec()
     cylinder, box = mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_BOX
@@ -196,7 +201,6 @@ def build_gripper(params: GripperParams) -> mujoco.MjSpec:
     core_half_height = (p.finger_length_m + p.pad_half_height_m) / 2
     for i in range(p.fingers):
         angle = 2 * math.pi * i / p.fingers
-        # the finger's own x axis points outwards
         finger = mount.add_body(
             name=f"finger_{i}",
             pos=(0, 0, p.reach_m),
@@ -221,7 +225,6 @@ def build_gripper(params: GripperParams) -> mujoco.MjSpec:
             mass=p.finger_mass_kg / 2,
             rgba=GRAY,
         )
-        # picture of the rail that carries the finger; it has no mass and touches nothing
         finger.add_geom(
             name=f"rail_{i}",
             type=box,
@@ -238,7 +241,6 @@ def build_gripper(params: GripperParams) -> mujoco.MjSpec:
             pos=(p.pad_thickness_m / 2, 0, 0),
             size=(p.pad_thickness_m / 2, p.finger_half_width_m, p.pad_half_height_m),
             mass=p.finger_mass_kg / 2,
-            # the pad decides friction and softness, whatever it touches
             priority=1,
             condim=6,
             friction=p.pad_friction,
@@ -321,11 +323,11 @@ def _add_arm(spec: mujoco.MjSpec, sim: SimParams, visuals: bool) -> None:
     Input:      spec to edit. sim. visuals, False leaves out the arm meshes.
     Output:     None.
     Complexity: O(mesh size) time and memory.
-    Hazards:    All names get the prefix "arm/", those of the hand "arm/hand/".
+    Hazards:    All names get the prefix "arm/", those of the hand "arm/hand/". The pedestal is
+                decoration and must not collide with the arm's own base.
     """
     cell, world = sim.workcell, spec.worldbody
     x, y, height = cell.arm_base_m
-    # decoration under the arm; it must not collide with the arm's own base
     world.add_geom(
         name="pedestal",
         type=mujoco.mjtGeom.mjGEOM_CYLINDER,
@@ -348,11 +350,11 @@ def add_item(
     Input:      spec to edit. item. position_m and yaw_rad in the world frame. solver settings.
     Output:     None. Adds a body and a geom, both named item_id.
     Complexity: O(1) time and memory.
-    Hazards:    An item_id used twice fails when the model is compiled.
+    Hazards:    An item_id used twice fails when the model is compiled. MuJoCo wants radius and
+                half length for a cylinder, not half extents.
     """
     profile = item.profile
     a, _, c = profile.half_extents_m
-    # MuJoCo wants radius and half length for a cylinder
     size = (a, c, 0) if profile.shape is Shape.CYLINDER else profile.half_extents_m
     body = spec.worldbody.add_body(
         name=item.item_id,
@@ -402,7 +404,7 @@ def build_scene(
     """
     Purpose:    The whole work cell of one episode.
     Input:      params, sim. staged, items at their true world poses. packed, items that already
-                lie in the bag. add_bag, V3's function that adds the polybag with a body named
+                lie in the bag. add_bag, function that adds the polybag with a body named
                 "bag"; None adds the rigid test box. visuals, False leaves out the arm meshes.
                 with_arm, False gives table, bag and items only, for the physics checks.
     Output:     Scene.

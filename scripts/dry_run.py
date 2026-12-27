@@ -59,7 +59,7 @@ def stage_items(
 
 def main() -> None:
     """
-    Purpose:    One command that shows V1 working end to end, without MuJoCo or an API key.
+    Purpose:    One command that shows planning working end to end, without MuJoCo or an API key.
     Input:      Command line: --planner, --seed, --mixed for random classes with repeats.
     Output:     EpisodeResult as JSON on stdout.
     Complexity: One run_episode() call.
