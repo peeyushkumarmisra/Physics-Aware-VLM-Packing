@@ -1,0 +1,33 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "coke_can",
+            "item_02": "loose_egg",
+            "item_03": "onion",
+            "item_04": "onion",
+            "item_05": "toilet_paper"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": [
+            [
+                "item_05",
+                "no_slot"
+            ]
+        ]
+    },
+    "order": [
+        "item_05",
+        "item_01",
+        "item_03",
+        "item_04",
+        "item_02"
+    ],
+    "rationale": "Place the bulky toilet_paper (item_05) first so it secures a floor slot in the 0.20x0.16 bag and avoids repeated no_slot refusals; its 20 N normal limit easily exceeds the combined ~7.6 N weight of all remaining items, and its wide flat top provides stable support. Pack the strong heavy coke_can (item_01) next in the remaining floor space, followed by the durable onions (item_03, item_04), and finish with the fragile loose_egg (item_02) on top."
+}

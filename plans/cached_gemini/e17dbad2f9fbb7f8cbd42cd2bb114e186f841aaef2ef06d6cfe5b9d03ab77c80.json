@@ -1,0 +1,33 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "loose_egg",
+            "item_02": "onion",
+            "item_03": "toilet_paper",
+            "item_04": "tomato",
+            "item_05": "tomato"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": [
+            [
+                "item_03",
+                "no_slot"
+            ]
+        ]
+    },
+    "order": [
+        "item_03",
+        "item_02",
+        "item_04",
+        "item_05",
+        "item_01"
+    ],
+    "rationale": "Place the large toilet paper roll (item_03) first to guarantee it gets a slot in the 0.20 x 0.16 m bag after previous no_slot refusals; its 20 N limit easily handles the combined ~4.6 N weight of all remaining items. Next pack the heavy, sturdy onion (item_02), followed by the two medium tomatoes (item_04, item_05), and place the lightest, most fragile loose egg (item_01) last on top."
+}

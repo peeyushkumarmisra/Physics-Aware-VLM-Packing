@@ -1,0 +1,6 @@
+system,episodes,complete_orders_pct,rupture_rate_pct,warning_rate_pct,packing_density_pct,cycle_time_s,replans,incomplete_causes
+Rule-Based,8,62.5,0.0,12.5,30.3,101.1,0,no_slot 3
+Binary-Fragile,8,75.0,0.0,12.5,30.1,100.8,0,no_slot 2
+Rule-Based + PhysicsJudge,8,62.5,0.0,12.5,30.3,101.1,0,no_slot 3
+Cached Gemini,8,62.5,0.0,12.5,30.3,101.1,0,no_slot 3
+Cached Gemini + PhysicsJudge,8,100.0,0.0,12.5,31.4,100.5,3,

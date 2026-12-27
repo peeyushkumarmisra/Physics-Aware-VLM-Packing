@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "loose_egg",
+            "item_02": "onion",
+            "item_03": "toilet_paper",
+            "item_04": "tomato",
+            "item_05": "tomato"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_02",
+        "item_04",
+        "item_05",
+        "item_03",
+        "item_01"
+    ],
+    "rationale": "Pack the heaviest and strongest onion first at the bottom, followed by the two heavier, higher-normal-limit tomatoes. Place the lighter, bulky, lower-normal-limit toilet paper roll next so it is not crushed or blocking base space, and put the extremely fragile loose egg last on top so nothing rests on it."
+}

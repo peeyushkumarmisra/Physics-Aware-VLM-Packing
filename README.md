@@ -1,6 +1,6 @@
 # Physics-Aware VLM Packing (`vlm-packing`)
 
-> **Status:** 🚧 Work in progress
+> **Status:** ✅ V1 to V5 done
 
 **Goal:** Pure-simulation fragile, mixed-material robotic packing into a non-rigid polybag proxy in MuJoCo, combining semantic sequencing with deterministic physics gating and compliant control.
 
@@ -18,7 +18,7 @@ Separate high-level semantic planning (two-phase Scan & Wait via cached/live Gem
 |---|---|
 | **Project folder / short name / container** | `vlm-packing` |
 | **Container image (long name)** | `physics-aware-vlm-packing` |
-| **Python package (planned for V1)** | `packing` |
+| **Python package** | `packing` |
 
 ## Roadmap
 
@@ -27,7 +27,25 @@ Separate high-level semantic planning (two-phase Scan & Wait via cached/live Gem
 - [x] V2: MuJoCo scene, contact-solver sweep, 6D wrench sensor adapter, scripted 3-finger grasp baseline (+ optional timeboxed RL)
 - [x] V3: Polybag proxy XML, rigid neck handle, active compliant lift
 - [x] V4: Staging-only occlusion enforcement, instant emergency halt, forced-failure fault-isolation suite
-- [ ] V5: Cached Gemini JSON plans, fixed-seed randomized 5-item benchmark scoreboard and summary plot
+- [x] V5: Cached Gemini JSON plans, fixed-seed randomized 5-item benchmark scoreboard and summary plot
+
+## Results
+
+First run of the benchmark in MuJoCo: 8 different five-item orders, one table layout each. That is too few to rank the systems, so read it as a first look.
+
+| System | Complete orders | Broken items | Orders with a warning |
+|---|---:|---:|---:|
+| Rule-Based | 5 of 8 | 0 | 1 |
+| Binary-Fragile | 6 of 8 | 0 | 1 |
+| Rule-Based + PhysicsJudge | 5 of 8 | 0 | 1 |
+| Gemini | 5 of 8 | 0 | 1 |
+| Gemini + PhysicsJudge, up to 2 re-plans | 8 of 8 | 0 | 1 |
+
+- Every incomplete order failed for the same reason: the last item no longer fitted into the bag.
+- Gemini's first plans did no better than the simple rules. The gain came from telling it which item did not fit and letting it plan again. Only this row may plan again.
+- No system broke anything, so this run does not show yet that PhysicsJudge prevents breakage.
+
+![Scoreboard of the first run](results/smoke/scoreboard.svg)
 
 ## Tech stack
 
@@ -88,6 +106,6 @@ MUJOCO_GL=egl PYTHONPATH=src python3 scripts/record_gemini_plans.py
 
 The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
 
-The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates, not measurements.
+One JSON plan in `plans/cached_gemini/` is a handwritten example from V1 and is marked so; the others are real Gemini answers. Item sizes, weights and force limits in `params.yaml` are estimates, not measurements.
 
-<!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->
+<!-- End of project: add the demo GIF and a link to docs/ARCHITECTURE.md -->

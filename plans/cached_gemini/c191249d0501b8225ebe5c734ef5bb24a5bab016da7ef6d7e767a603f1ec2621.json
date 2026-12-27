@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "loose_egg",
+            "item_02": "loose_egg",
+            "item_03": "onion",
+            "item_04": "toilet_paper",
+            "item_05": "toilet_paper"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_03",
+        "item_04",
+        "item_05",
+        "item_01",
+        "item_02"
+    ],
+    "rationale": "Place the heaviest and strongest onion first at the bottom, followed by the two lightweight, bulky toilet paper rolls, which provide a soft, supportive middle layer. Pack the two fragile loose eggs last on top so nothing rests on them and they are protected from crushing."
+}

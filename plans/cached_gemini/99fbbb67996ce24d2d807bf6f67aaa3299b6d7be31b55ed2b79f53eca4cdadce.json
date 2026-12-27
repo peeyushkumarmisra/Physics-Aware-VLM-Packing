@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "coke_can",
+            "item_02": "coke_can",
+            "item_03": "loose_egg",
+            "item_04": "onion",
+            "item_05": "toilet_paper"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_01",
+        "item_02",
+        "item_04",
+        "item_05",
+        "item_03"
+    ],
+    "rationale": "Place the heavy, sturdy coke cans and onion first to form a solid base layer, then the light, crushable toilet paper roll above them. Pack the extremely fragile loose egg last so nothing rests on it."
+}

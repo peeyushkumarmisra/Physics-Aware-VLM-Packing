@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "coke_can",
+            "item_02": "loose_egg",
+            "item_03": "loose_egg",
+            "item_04": "toilet_paper",
+            "item_05": "tomato"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_01",
+        "item_04",
+        "item_05",
+        "item_02",
+        "item_03"
+    ],
+    "rationale": "Pack the heaviest and strongest coke can first, followed by the bulky flat-bottomed toilet paper roll to form a stable base layer. Place the smaller, bruising-prone tomato next, and finish with the lightest and most fragile loose eggs on top so nothing rests on them."
+}

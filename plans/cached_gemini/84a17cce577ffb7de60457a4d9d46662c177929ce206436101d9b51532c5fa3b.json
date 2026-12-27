@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "coke_can",
+            "item_02": "coke_can",
+            "item_03": "loose_egg",
+            "item_04": "loose_egg",
+            "item_05": "tomato"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_01",
+        "item_02",
+        "item_05",
+        "item_03",
+        "item_04"
+    ],
+    "rationale": "Pack the heavy, sturdy coke cans first to form a stable base that can easily carry the remaining load. Place the moderately fragile tomato next, and pack the lightest, most fragile loose eggs last on top so no heavy items rest on them."
+}

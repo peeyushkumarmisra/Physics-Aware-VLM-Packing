@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 316" width="970" height="316" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>Packing benchmark</title>
+<rect width="970" height="316" fill="#ffffff"/>
+<rect width="970" height="32" fill="#fbb315"/>
+<text x="24" y="22" font-size="16" font-weight="bold" fill="#191919">Smoke run: one episode per item set, too few to compare systems.</text>
+<text x="24" y="68" font-size="20" font-weight="bold" fill="#191919">Packing benchmark</text>
+<text x="24" y="134" font-size="13" font-weight="normal" fill="#191919">Rule-Based</text>
+<text x="24" y="162" font-size="13" font-weight="normal" fill="#191919">Binary-Fragile</text>
+<text x="24" y="190" font-size="13" font-weight="normal" fill="#191919">Rule-Based + PhysicsJudge</text>
+<text x="24" y="218" font-size="13" font-weight="normal" fill="#191919">Cached Gemini</text>
+<text x="24" y="246" font-size="13" font-weight="normal" fill="#191919">Cached Gemini + PhysicsJudge</text>
+<text x="316" y="110" font-size="12" font-weight="bold" fill="#191919">Complete orders %</text>
+<path stroke="#c2c2c2" d="M316 116V256"/>
+<path fill="#257de0" d="M316 122h44.75q4.00 0 4.00 4v8q0 4 -4.00 4h-44.75z"/>
+<text x="370.8" y="134" font-size="12" font-weight="normal" fill="#191919">62.5</text>
+<path fill="#257de0" d="M316 150h54.50q4.00 0 4.00 4v8q0 4 -4.00 4h-54.50z"/>
+<text x="380.5" y="162" font-size="12" font-weight="normal" fill="#191919">75.0</text>
+<path fill="#257de0" d="M316 178h44.75q4.00 0 4.00 4v8q0 4 -4.00 4h-44.75z"/>
+<text x="370.8" y="190" font-size="12" font-weight="normal" fill="#191919">62.5</text>
+<path fill="#257de0" d="M316 206h44.75q4.00 0 4.00 4v8q0 4 -4.00 4h-44.75z"/>
+<text x="370.8" y="218" font-size="12" font-weight="normal" fill="#191919">62.5</text>
+<path fill="#257de0" d="M316 234h74.00q4.00 0 4.00 4v8q0 4 -4.00 4h-74.00z"/>
+<text x="400.0" y="246" font-size="12" font-weight="normal" fill="#191919">100.0</text>
+<text x="444" y="110" font-size="12" font-weight="bold" fill="#191919">Ruptures %</text>
+<path stroke="#c2c2c2" d="M444 116V256"/>
+<text x="450.0" y="134" font-size="12" font-weight="normal" fill="#191919">0.0</text>
+<text x="450.0" y="162" font-size="12" font-weight="normal" fill="#191919">0.0</text>
+<text x="450.0" y="190" font-size="12" font-weight="normal" fill="#191919">0.0</text>
+<text x="450.0" y="218" font-size="12" font-weight="normal" fill="#191919">0.0</text>
+<text x="450.0" y="246" font-size="12" font-weight="normal" fill="#191919">0.0</text>
+<text x="572" y="110" font-size="12" font-weight="bold" fill="#191919">Warnings %</text>
+<path stroke="#c2c2c2" d="M572 116V256"/>
+<path fill="#257de0" d="M572 122h5.75q4.00 0 4.00 4v8q0 4 -4.00 4h-5.75z"/>
+<text x="587.8" y="134" font-size="12" font-weight="normal" fill="#191919">12.5</text>
+<path fill="#257de0" d="M572 150h5.75q4.00 0 4.00 4v8q0 4 -4.00 4h-5.75z"/>
+<text x="587.8" y="162" font-size="12" font-weight="normal" fill="#191919">12.5</text>
+<path fill="#257de0" d="M572 178h5.75q4.00 0 4.00 4v8q0 4 -4.00 4h-5.75z"/>
+<text x="587.8" y="190" font-size="12" font-weight="normal" fill="#191919">12.5</text>
+<path fill="#257de0" d="M572 206h5.75q4.00 0 4.00 4v8q0 4 -4.00 4h-5.75z"/>
+<text x="587.8" y="218" font-size="12" font-weight="normal" fill="#191919">12.5</text>
+<path fill="#257de0" d="M572 234h5.75q4.00 0 4.00 4v8q0 4 -4.00 4h-5.75z"/>
+<text x="587.8" y="246" font-size="12" font-weight="normal" fill="#191919">12.5</text>
+<text x="700" y="110" font-size="12" font-weight="bold" fill="#191919">Density %</text>
+<path stroke="#c2c2c2" d="M700 116V256"/>
+<path fill="#257de0" d="M700 122h19.65q4.00 0 4.00 4v8q0 4 -4.00 4h-19.65z"/>
+<text x="729.7" y="134" font-size="12" font-weight="normal" fill="#191919">30.3</text>
+<path fill="#257de0" d="M700 150h19.51q4.00 0 4.00 4v8q0 4 -4.00 4h-19.51z"/>
+<text x="729.5" y="162" font-size="12" font-weight="normal" fill="#191919">30.1</text>
+<path fill="#257de0" d="M700 178h19.65q4.00 0 4.00 4v8q0 4 -4.00 4h-19.65z"/>
+<text x="729.7" y="190" font-size="12" font-weight="normal" fill="#191919">30.3</text>
+<path fill="#257de0" d="M700 206h19.65q4.00 0 4.00 4v8q0 4 -4.00 4h-19.65z"/>
+<text x="729.7" y="218" font-size="12" font-weight="normal" fill="#191919">30.3</text>
+<path fill="#257de0" d="M700 234h20.47q4.00 0 4.00 4v8q0 4 -4.00 4h-20.47z"/>
+<text x="730.5" y="246" font-size="12" font-weight="normal" fill="#191919">31.4</text>
+<text x="828" y="110" font-size="12" font-weight="bold" fill="#191919">Cycle time s</text>
+<path stroke="#c2c2c2" d="M828 116V256"/>
+<path fill="#257de0" d="M828 122h74.00q4.00 0 4.00 4v8q0 4 -4.00 4h-74.00z"/>
+<text x="912.0" y="134" font-size="12" font-weight="normal" fill="#191919">101.1</text>
+<path fill="#257de0" d="M828 150h73.73q4.00 0 4.00 4v8q0 4 -4.00 4h-73.73z"/>
+<text x="911.7" y="162" font-size="12" font-weight="normal" fill="#191919">100.8</text>
+<path fill="#257de0" d="M828 178h74.00q4.00 0 4.00 4v8q0 4 -4.00 4h-74.00z"/>
+<text x="912.0" y="190" font-size="12" font-weight="normal" fill="#191919">101.1</text>
+<path fill="#257de0" d="M828 206h74.00q4.00 0 4.00 4v8q0 4 -4.00 4h-74.00z"/>
+<text x="912.0" y="218" font-size="12" font-weight="normal" fill="#191919">101.1</text>
+<path fill="#257de0" d="M828 234h73.48q4.00 0 4.00 4v8q0 4 -4.00 4h-73.48z"/>
+<text x="911.5" y="246" font-size="12" font-weight="normal" fill="#191919">100.5</text>
+<text x="24" y="280" font-size="12" font-weight="normal" fill="#666666">Packing density and cycle time are means over complete orders only; n/a means that no order was completed.</text>
+<text x="24" y="298" font-size="12" font-weight="normal" fill="#666666">Bars: percent panels run from 0 to 100, cycle time from 0 to the slowest system.</text>
+</svg>

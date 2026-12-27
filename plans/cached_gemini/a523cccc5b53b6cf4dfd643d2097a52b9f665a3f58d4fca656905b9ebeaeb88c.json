@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "coke_can",
+            "item_02": "loose_egg",
+            "item_03": "onion",
+            "item_04": "onion",
+            "item_05": "tomato"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_01",
+        "item_03",
+        "item_04",
+        "item_05",
+        "item_02"
+    ],
+    "rationale": "Pack the heaviest and strongest items first (coke can, then the two sturdy onions) to form a stable base, followed by the softer tomato and the lightest, most fragile loose egg on top so it bears no weight from other items."
+}

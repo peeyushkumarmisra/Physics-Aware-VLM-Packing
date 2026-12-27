@@ -1,0 +1,28 @@
+{
+    "schema_version": 1,
+    "origin": "gemini",
+    "model": "gemini-helium",
+    "request": {
+        "items": {
+            "item_01": "coke_can",
+            "item_02": "loose_egg",
+            "item_03": "onion",
+            "item_04": "onion",
+            "item_05": "toilet_paper"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "item_01",
+        "item_03",
+        "item_04",
+        "item_05",
+        "item_02"
+    ],
+    "rationale": "Pack the heaviest and strongest coke can first, followed by the two sturdy onions to form a stable lower layer. Place the bulky, moderately fragile toilet paper next so it carries minimal weight, and put the extremely fragile loose egg last on top."
+}
