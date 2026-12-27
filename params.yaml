@@ -90,6 +90,34 @@ tunable: # :ST:
             - [toilet_paper, 0.040, 0.020, 0.050] # :SP:
             - [tomato, 0.060, 0.030, 0.128] # :SP:
             - [loose_egg, 0.000, 0.000, 0.129] # :SP:
+    forced_failures: # :SP:
+        # V4 bench: ways to break an item on purpose
+        source: estimate # :SP:
+        # a forced load goes this far past the hidden limit; for bruising it stays below it
+        overload_ratio: 1.15 # :SP:
+        bruise_ratio: 0.9 # :SP:
+        # when one metric is tested alone, the item's other limits are multiplied by this
+        relax_factor: 1000.0 # :SP:
+        # loads grow over ramp_s; then the run goes on for hold_s
+        ramp_s: 0.3 # :SP:
+        hold_s: 1.0 # :SP:
+        # turning resistance that stands in for neighbours keeping an item from tipping over
+        steady_damping_N_m_s_per_rad: 1.0 # :SP:
+        # shear test: downward load as a multiple of the sideways pull, so nothing slips
+        grip_ratio: 3.0 # :SP:
+        # thrown down from this height of the item centre, bag frame
+        drop_height_m: 0.15 # :SP:
+        drop_speed_m_per_s: 3.0 # :SP:
+        # free fall of the can onto the egg
+        fall_gap_m: 0.05 # :SP:
+        roll_speed_m_per_s: 1.0 # :SP:
+        # bag pinch during the lift: torque on every panel hinge. The panels close at the slow
+        # speed of lift_rig, and push up to this hard once they meet an item
+        pinch_torque_N_m: 8.0 # :SP:
+        # must not break: class, then x, y, z of the centre in the bag frame, m
+        bystanders: # :SP:
+            - [onion, -0.063, -0.043, 0.036] # :SP:
+            - [tomato, 0.065, 0.043, 0.028] # :SP:
     # motion of the arm and the scripted grasp
     grasp: # :SP:
         source: estimate # :SP:
