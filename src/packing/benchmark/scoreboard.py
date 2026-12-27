@@ -1,13 +1,14 @@
 """
 scoreboard.py
 What:  Turns episode results into the benchmark table (CSV, Markdown) and its summary plot (SVG).
-Core:  score, to_csv, to_markdown, to_svg
+Core:  incomplete_causes, score, to_csv, to_markdown, to_svg
 Shell: write_scoreboard
 """
 
 import csv
 import io
 import textwrap
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import astuple, dataclass, fields
 from pathlib import Path
@@ -22,6 +23,12 @@ COMPLETE_ONLY_RULE = (
     "Packing density and cycle time are means over complete orders only; "
     f"{NOT_AVAILABLE} means that no order was completed."
 )
+CAUSE_RULE = (
+    "no_slot means the item no longer fitted into the bag. An order counts under every cause "
+    "that kept an item out."
+)
+MISSED_MOTION = "missed_motion"
+NOT_LIFTED = "not_lifted"
 SCALE_RULE = "Bars: percent panels run from 0 to 100, cycle time from 0 to the slowest system."
 TABLE_HEADERS = (
     "System",
@@ -32,6 +39,7 @@ TABLE_HEADERS = (
     "Density %",
     "Cycle time s",
     "Replans",
+    "Incomplete because (orders)",
 )
 PERCENT_PANELS = {
     "Complete orders %": "complete_orders_pct",
@@ -87,6 +95,30 @@ class ScoreRow:
     packing_density_pct: float | None
     cycle_time_s: float | None
     replans: int
+    # cause and number of incomplete orders, most frequent first
+    incomplete_causes: str = ""
+
+
+def incomplete_causes(result: EpisodeResult) -> set[str]:
+    """
+    Purpose:    Tells a bag that is simply too small from a gate or a gripper that failed.
+    Input:      result, one episode.
+    Output:     Empty unless INCOMPLETE. Else the last veto reason of each item left out,
+                missed_motion if the last pick or place failed, or not_lifted if all items are
+                in but the bag was set down again.
+    Complexity: O(v) time and memory for v vetoes.
+    Hazards:    After a missed motion the items behind it were never tried, so they add no cause.
+    """
+    if result.status is not EpisodeStatus.INCOMPLETE:
+        return set()
+    if not result.skipped:
+        return {NOT_LIFTED}
+    if result.steps and result.steps[-1].item.item_id in result.skipped:
+        return {MISSED_MOTION}
+    last_reason = {v.item_id: str(v.decision.reason) for v in result.vetoes}
+    # NEGATIVE SPACE
+    assert last_reason.keys() >= set(result.skipped), "item left out without a veto"
+    return {last_reason[item_id] for item_id in result.skipped}
 
 
 def score(system: str, results: Sequence[EpisodeResult]) -> ScoreRow:
@@ -104,6 +136,7 @@ def score(system: str, results: Sequence[EpisodeResult]) -> ScoreRow:
     complete = [r for r in results if r.status is EpisodeStatus.COMPLETE]
     ruptured = [r for r in results if r.status is EpisodeStatus.RUPTURED]
     warned = [r for r in results if r.warned_item_ids]
+    causes = Counter(cause for r in results for cause in sorted(incomplete_causes(r)))
     return ScoreRow(
         system=system,
         episodes=len(results),
@@ -113,6 +146,7 @@ def score(system: str, results: Sequence[EpisodeResult]) -> ScoreRow:
         packing_density_pct=fmean(r.packing_density_pct for r in complete) if complete else None,
         cycle_time_s=fmean(r.cycle_time_s for r in complete) if complete else None,
         replans=sum(r.replans for r in results),
+        incomplete_causes="; ".join(f"{cause} {count}" for cause, count in causes.most_common()),
     )
 
 
@@ -160,7 +194,7 @@ def to_markdown(rows: Sequence[ScoreRow], title: str, note: str) -> str:
     for row in rows:
         cells = (_show(value).replace("|", "\\|") for value in astuple(row))
         lines.append(f"| {' | '.join(cells)} |")
-    lines += ["", COMPLETE_ONLY_RULE, "", "![Scoreboard plot](scoreboard.svg)", ""]
+    lines += ["", COMPLETE_ONLY_RULE, "", CAUSE_RULE, "", "![Scoreboard plot](scoreboard.svg)", ""]
     return "\n".join(lines)
 
 
