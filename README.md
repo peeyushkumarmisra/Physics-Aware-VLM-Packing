@@ -72,26 +72,22 @@ PYTHONPATH=src python3 scripts/run_forced_failures.py --seed 0          # break 
 
 After a rupture, `run_packing.py` writes what broke, when and by how much to `runs/halt_report.json`.
 
+Version 5, the benchmark. Every system packs the same fixed-seed orders, and the plans of Gemini are read from `plans/cached_gemini/`, so it needs no API key and no internet:
+
+```bash
+PYTHONPATH=src python3 scripts/run_benchmark.py --executor standin --smoke   # pipeline check with made-up physics, not a result
+PYTHONPATH=src python3 scripts/run_benchmark.py --smoke                      # MuJoCo, one layout per order
+PYTHONPATH=src python3 scripts/run_benchmark.py                              # full run, writes results/scoreboard.{csv,md,svg}
+```
+
+New plans are needed only when the orders change. Put `GEMINI_API_KEY=...` into `.env` (Git ignores it), then:
+
+```bash
+MUJOCO_GL=egl PYTHONPATH=src python3 scripts/record_gemini_plans.py
+```
+
 The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
 
 The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates, not measurements.
-
-### V5: benchmark
-
-Every system packs the same fixed-seed orders. No API key or internet is needed.
-
-```bash
-export PYTHONPATH=src MUJOCO_GL=egl
-# pipeline check with made-up physics, writes to runs/ (not a result)
-python3 scripts/run_benchmark.py --executor standin --smoke
-# real benchmark in MuJoCo, writes results/scoreboard.{csv,md,svg}
-python3 scripts/run_benchmark.py --executor sim
-```
-
-New Gemini plans are needed only after the orders change. Put `GEMINI_API_KEY=...` into `.env` (Git ignores it), then:
-
-```bash
-python3 scripts/record_gemini_plans.py
-```
 
 <!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->

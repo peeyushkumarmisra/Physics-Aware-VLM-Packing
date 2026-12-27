@@ -269,6 +269,8 @@ tunable: # :ST:
         min_gap_m: 0.05 # :SP:
         # Gemini re-queries allowed before the arm moves
         max_replans: 2 # :SP:
+        # one simulation each; about 6 to 8 suit the 8-core laptop, fewer if memory runs out
+        workers: 6 # :SP:
     gemini: # :SP:
         source: estimate # :SP:
         # used only to record plans; replays read plans/cached_gemini/ and need no key

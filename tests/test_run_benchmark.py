@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from packing.benchmark.standin import StandInExecutor
+from packing.benchmark.episodes import load_benchmark_params, make_episodes
+from packing.benchmark.runner import choose_systems, make_standin, run_systems
+from packing.benchmark.standin import PlaceholderPlanner, StandInExecutor
 from packing.planners.gemini import GeminiPlanner
 from packing.schema import Item, ItemClass, PackStep, StagedItem, Status, TargetPose, load_params
 
@@ -57,3 +59,24 @@ def test_standin_uses_the_true_limits():
     outcome = StandInExecutor(PARAMS, {can.item_id: weak}).execute(step)
     assert outcome.status is Status.RUPTURE
     assert outcome.faults[0].item_id == can.item_id
+
+
+def test_parallel_run_gives_the_same_rows():
+    bench = load_benchmark_params(ROOT / "params.yaml")
+    systems = choose_systems(PlaceholderPlanner(), "Placeholder", None)
+    episodes = make_episodes(PARAMS, bench)[:2]
+    alone, shared = (
+        run_systems(systems, episodes, PARAMS, bench, make_standin, workers) for workers in (1, 2)
+    )
+    assert alone == shared
+    assert [row.system for row in alone] == [system.name for system in systems]
+
+
+def test_failed_simulation_names_the_episode():
+    def broken(*_):
+        raise RuntimeError("solver blew up")
+
+    bench = load_benchmark_params(ROOT / "params.yaml")
+    systems = choose_systems(PlaceholderPlanner(), "Placeholder", None)
+    with pytest.raises(RuntimeError, match="Rule-Based, set00_rep00: solver blew up"):
+        run_systems(systems, make_episodes(PARAMS, bench)[:1], PARAMS, bench, broken, 1)

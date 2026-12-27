@@ -42,6 +42,8 @@ class BenchmarkParams:
     min_gap_m: float
     # Gemini re-queries allowed before the arm moves
     max_replans: int
+    # simulations that run at the same time
+    workers: int
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,8 @@ def load_benchmark_params(path: str | Path) -> BenchmarkParams:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     bench = BenchmarkParams(**_block(raw["tunable"]["benchmark"]))
     # CONTRACT
-    if min(bench.item_sets, bench.repeats, bench.items_per_order, bench.max_per_class) <= 0:
+    counts = (bench.item_sets, bench.repeats, bench.items_per_order, bench.max_per_class)
+    if min(*counts, bench.workers) <= 0:
         raise ValueError("benchmark counts must be positive")
     if min(bench.seed, bench.max_replans, bench.min_gap_m) < 0:
         raise ValueError("seed, max_replans and min_gap_m must not be negative")

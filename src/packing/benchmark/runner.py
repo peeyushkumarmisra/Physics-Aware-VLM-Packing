@@ -1,24 +1,29 @@
 """
 runner.py
 What:  Runs every benchmark system on the same episodes and collects one score row per system.
-Core:  choose_systems
-Shell: plans_recorded, run_system
+Core:  choose_systems, _story
+Shell: plans_recorded, play, run_systems (simulated episodes run in parallel processes)
 """
 
+import multiprocessing
+import os
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
+from itertools import batched, product
 from pathlib import Path
 
 from packing.benchmark.closed_loop import LiftingExecutor, pack_order
 from packing.benchmark.episodes import BenchmarkParams, Episode
-from packing.benchmark.scoreboard import ScoreRow, score
+from packing.benchmark.scoreboard import ScoreRow, incomplete_causes, score
 from packing.benchmark.standin import StandInExecutor
 from packing.judge import PhysicsJudge
 from packing.planners.base import Planner, PlannerError
 from packing.planners.binary_fragile import BinaryFragilePlanner
 from packing.planners.gemini import GeminiPlanner
 from packing.planners.rule_based import RuleBasedPlanner
-from packing.schema import Params
+from packing.schema import EpisodeResult, Params
 
 # (params, episode, judge with the true limits, policy file or None) -> executor
 ExecutorFactory = Callable[[Params, Episode, PhysicsJudge, Path | None], LiftingExecutor]
@@ -113,33 +118,84 @@ def choose_systems(gemini: Planner, label: str, policy: Path | None) -> tuple[Sy
     return (*systems, System(f"{judged} (RL)", gemini, gated=True, replans=True, policy=policy))
 
 
-def run_system(
-    system: System,
+def play(
+    params: Params,
+    bench: BenchmarkParams,
+    make_executor: ExecutorFactory,
+    job: tuple[System, Episode],
+) -> EpisodeResult:
+    """
+    Purpose:    One order packed by one system, independent of every other order.
+    Input:      params. bench. make_executor, called once. job, the system and the episode.
+    Output:     EpisodeResult.
+    Complexity: One full episode; about a minute of computing in simulation.
+    Hazards:    RuntimeError that names the episode if the simulation fails. The judge always
+                watches the forces, also in rows without the gate, because it is the measuring
+                instrument. gated only decides if it may veto beforehand.
+    """
+    system, episode = job
+    judge = PhysicsJudge(params)
+    judge.start_episode([s.item for s in episode.staged], episode.true_limits)
+    try:
+        return pack_order(
+            episode.observed,
+            system.planner,
+            params,
+            judge if system.gated else None,
+            make_executor(params, episode, judge, system.policy),
+            max_replans=bench.max_replans if system.replans else 0,
+        )
+    except RuntimeError as error:
+        raise RuntimeError(f"{system.name}, {episode.episode_id}: {error}") from error
+
+
+def _story(result: EpisodeResult) -> str:
+    """
+    Purpose:    Says in one line how an order ended, so a bad row can be explained.
+    Input:      result, one episode.
+    Output:     Status, then what broke or why the order is incomplete.
+    Complexity: O(faults + vetoes) time and memory.
+    Hazards:    For people only; the scoreboard uses score().
+    """
+    broken = [f"{f.cls} {f.tripped_metric} from {f.contact_source}" for f in result.faults]
+    return ", ".join([str(result.status), *broken, *sorted(incomplete_causes(result))])
+
+
+def run_systems(
+    systems: Sequence[System],
     episodes: Sequence[Episode],
     params: Params,
     bench: BenchmarkParams,
     make_executor: ExecutorFactory,
-) -> ScoreRow:
+    workers: int,
+) -> list[ScoreRow]:
     """
-    Purpose:    Packs all episodes with one system, under the same conditions as every other.
-    Input:      system. episodes. params. bench. make_executor, a fresh executor per episode.
-    Output:     ScoreRow.
-    Complexity: One full episode each; minutes per episode in simulation.
-    Hazards:    The judge always watches the forces, also in rows without the gate, because it
-                is the measuring instrument. gated only decides if it may veto beforehand.
+    Purpose:    Packs all episodes with every system under the same conditions.
+    Input:      systems. episodes. params. bench. make_executor, a fresh executor per episode.
+                workers, number of processes; 1 stays in this process.
+    Output:     One ScoreRow per system, same order. Prints one line per finished episode.
+    Complexity: O(systems * episodes / workers) episodes.
+    Hazards:    An error in one episode ends the whole run. The number of workers does not change
+                the results, because every episode has its own simulation and seed.
     """
-    results = []
-    for episode in episodes:
-        judge = PhysicsJudge(params)
-        judge.start_episode([s.item for s in episode.staged], episode.true_limits)
-        results.append(
-            pack_order(
-                episode.observed,
-                system.planner,
-                params,
-                judge if system.gated else None,
-                make_executor(params, episode, judge, system.policy),
-                max_replans=bench.max_replans if system.replans else 0,
+    jobs = list(product(systems, episodes))
+    task, start = partial(play, params, bench, make_executor), time.monotonic()
+
+    def watched(finished):
+        for done, ((system, episode), result) in enumerate(zip(jobs, finished, strict=True), 1):
+            print(
+                f"{done}/{len(jobs)}  {time.monotonic() - start:.0f} s  {system.name}  "
+                f"{episode.episode_id}: {_story(result)}",
+                flush=True,
             )
-        )
-    return score(system.name, results)
+            yield result
+
+    if workers == 1:
+        results = list(watched(map(task, jobs)))
+    else:
+        # the processes already use all cores; more threads inside each would only slow them down
+        os.environ["OMP_NUM_THREADS"] = "1"
+        with multiprocessing.get_context("spawn").Pool(min(workers, len(jobs))) as pool:
+            results = list(watched(pool.imap(task, jobs)))
+    per_system = batched(results, len(episodes))
+    return [score(s.name, group) for s, group in zip(systems, per_system, strict=True)]

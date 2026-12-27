@@ -1,8 +1,8 @@
 """
 run_benchmark.py
 What:  One command that packs the same orders with every system and writes the scoreboard.
-Usage: python3 scripts/run_benchmark.py --executor standin --smoke
-       MUJOCO_GL=egl python3 scripts/run_benchmark.py --executor sim
+Usage: PYTHONPATH=src python3 scripts/run_benchmark.py --executor standin --smoke
+       PYTHONPATH=src python3 scripts/run_benchmark.py
 Core:  none
 Shell: main
 Note:  Needs no API key and no internet: Gemini plans are read from plans/cached_gemini/.
@@ -12,18 +12,17 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
-from packing.planners.gemini import GeminiPlanner
-
 from packing.benchmark.episodes import load_benchmark_params, make_episodes
 from packing.benchmark.runner import (
     choose_systems,
     make_sim,
     make_standin,
     plans_recorded,
-    run_system,
+    run_systems,
 )
 from packing.benchmark.scoreboard import write_scoreboard
 from packing.benchmark.standin import PlaceholderPlanner
+from packing.planners.gemini import GeminiPlanner
 from packing.schema import load_params
 
 ROOT = Path(__file__).parents[1]
@@ -33,14 +32,11 @@ EXECUTORS = {
     "standin": (make_standin, ROOT / "runs" / "standin"),
     "sim": (make_sim, ROOT / "results"),
 }
-# where V2's training saves its best grasp policy
-DEFAULT_POLICY = ROOT / "runs" / "grasp" / "best.pt"
 TITLE = "Packing benchmark"
 GEMINI = "Cached Gemini"
 STANDIN_NOTE = "STAND-IN RUN: made-up physics that only tests the pipeline. Not a result."
 PLACEHOLDER_NOTE = "The Placeholder rows use made-up orders, not answers from Gemini."
 SMOKE_NOTE = "Smoke run: one episode per item set, too few to compare systems."
-NO_POLICY_NOTE = "No RL row: no trained grasp policy was found."
 NO_PLANS_NOTE = "Gemini rows left out: record the plans with scripts/record_gemini_plans.py."
 
 
@@ -49,16 +45,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     Purpose:    Reproduces the whole results table offline.
     Input:      argv, command line; None reads the real one.
     Output:     None. Writes scoreboard.csv, .md and .svg and prints the table.
-    Complexity: systems * episodes runs, one after another to stay within the laptop's memory.
+    Complexity: systems * episodes runs, shared by tunable.benchmark.workers processes.
     Hazards:    Exits with a message if --policy names a missing file. The same command
                 overwrites its older scoreboard.
     """
     parser = argparse.ArgumentParser(description="Compare all packing systems.")
     parser.add_argument("--executor", choices=EXECUTORS, default="sim")
     parser.add_argument("--smoke", action="store_true", help="one episode per item set")
-    parser.add_argument(
-        "--policy", type=Path, help=f"trained grasp policy, default {DEFAULT_POLICY}"
-    )
+    parser.add_argument("--policy", type=Path, help="best.pt; adds a row with the trained grasp")
     parser.add_argument("--out", type=Path, help="output folder")
     args = parser.parse_args(argv)
     # CONTRACT
@@ -80,19 +74,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     if not has_plans and standin:
         planner, label = PlaceholderPlanner(), "Placeholder"
         notes.append(PLACEHOLDER_NOTE)
-    policy = args.policy or DEFAULT_POLICY
-    if standin or not policy.is_file():
-        policy = None
-    systems = choose_systems(planner, label, policy)
+    systems = choose_systems(planner, label, args.policy)
     if not has_plans and not standin:
         systems = tuple(s for s in systems if s.planner is not planner)
         notes.append(NO_PLANS_NOTE)
-    if policy is None and not standin:
-        notes.append(NO_POLICY_NOTE)
-    rows = []
-    for system in systems:
-        print(f"{system.name}: {len(episodes)} episodes", flush=True)
-        rows.append(run_system(system, episodes, params, bench, make_executor))
+    workers = 1 if standin else bench.workers
+    rows = run_systems(systems, episodes, params, bench, make_executor, workers)
     out_dir = args.out or out_dir
     write_scoreboard(rows, out_dir, TITLE, " ".join(notes))
     print((out_dir / "scoreboard.md").read_text(encoding="utf-8"))
