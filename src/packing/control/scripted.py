@@ -47,6 +47,7 @@ class GraspGoal:
     entry_m: Vec3
     place_yaw_rad: float
     item_radius_m: float
+    item_weight_N: float  # noqa: N815
     # wanted force per finger
     grip_N: float  # noqa: N815
     approach_speed_m_per_s: float
@@ -151,17 +152,19 @@ class ScriptedGrasp:
         self._speed = float(np.linalg.norm(velocity))
         return velocity, bool(np.linalg.norm(error) <= self._p.position_tolerance_m)
 
-    def _give_way(self, sensed: Sensed, center: np.ndarray) -> np.ndarray:
+    def _give_way(self, sensed: Sensed, center: np.ndarray, stiffness: float = 0.0) -> np.ndarray:
         """
         Purpose:    Sideways admittance: the hand follows the push of the item. That centres the
                     hand on a misplaced item and slides it past a neighbour instead of crushing.
         Input:      sensed. center (3,), point the hand may not leave by more than the limit.
+                    stiffness in N/m, pull back to center; 0 follows the item freely.
         Output:     (3,) velocity in m/s without a vertical part.
         Complexity: O(1) time and memory.
         Hazards:    Needs contact with the item; without it the push is zero.
         """
         p = self._p
-        velocity = sensed.side_push_N / p.lateral_damping_N_s_per_m
+        pull = stiffness * (center[:2] - sensed.reference_m[:2])
+        velocity = (sensed.side_push_N + pull) / p.lateral_damping_N_s_per_m
         speed = float(np.linalg.norm(velocity))
         if speed > p.lateral_speed_m_per_s:
             velocity *= p.lateral_speed_m_per_s / speed
@@ -254,7 +257,9 @@ class ScriptedGrasp:
                     sensed, goal, p.near_speed_m_per_s * ease, p.accel_m_per_s2
                 )
                 if last:
-                    velocity = velocity + self._give_way(sensed, self._place)
+                    velocity = velocity + self._give_way(
+                        sensed, self._place, p.lateral_stiffness_N_per_m
+                    )
                 if arrived and not last:
                     self._path.pop(0)
                 elif arrived:
@@ -269,9 +274,12 @@ class ScriptedGrasp:
                 slow = math.sqrt(p.touch_speed_m_per_s**2 + 2 * p.contact_accel_m_per_s2 * height)
                 speed = min(self.goal.approach_speed_m_per_s, slow) * ease
                 velocity, arrived = self._go(sensed, goal, speed, p.contact_accel_m_per_s2)
-                velocity = velocity + self._give_way(sensed, self._place)
-                # after a warning a light touch is enough to stop pushing
-                if arrived or touch >= p.touch_force_N * ease:
+                velocity = velocity + self._give_way(
+                    sensed, self._place, p.lateral_stiffness_N_per_m
+                )
+                # after a warning a lighter touch is enough, but the weight must rest below
+                carried = p.touch_weight_share * self.goal.item_weight_N
+                if arrived or touch >= max(p.touch_force_N * ease, carried):
                     self._touch_z = float(sensed.position_m[2])
                     self._radius = float(sensed.finger_radius_m.mean()) + p.release_margin_m
                     self._enter(Phase.RELEASE)

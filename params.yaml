@@ -19,7 +19,8 @@ tunable: # :ST:
         # heightmap cell of the slot placer
         grid_cell_m: 0.01 # :SP:
         # free gap kept between neighbours and to the bag walls
-        clearance_m: 0.002 # :SP:
+        # a grasp places items about 1 to 4 mm off; 5 mm would already make fewer orders fit
+        clearance_m: 0.004 # :SP:
         yaw_candidates_rad: [0.0, 1.5707963] # :SP:
         # most slots tried for one item before it is deferred
         max_slots: 20 # :SP:
@@ -77,6 +78,8 @@ tunable: # :ST:
         # admittance: finger speed per N of grip error, hand speed per N of sideways push
         grip_damping_N_s_per_m: 50.0 # :SP:
         lateral_damping_N_s_per_m: 10.0 # :SP:
+        # pulls a carried item back over its slot; without it a tiny push makes the hand drift away
+        lateral_stiffness_N_per_m: 400.0 # :SP:
         lateral_speed_m_per_s: 0.05 # :SP:
         max_lateral_offset_m: 0.015 # :SP:
         # share of the wanted grip that counts as holding, and as having lost the item
@@ -84,6 +87,8 @@ tunable: # :ST:
         lost_ratio: 0.3 # :SP:
         # change of the wrist force that means touchdown
         touch_force_N: 1.0 # :SP:
+        # the hand lets go once this share of the weight rests below, so the item does not drop
+        touch_weight_share: 0.9 # :SP:
         force_filter_s: 0.02 # :SP:
         # reaction to a WARNING
         yield_speed_ratio: 0.4 # :SP:

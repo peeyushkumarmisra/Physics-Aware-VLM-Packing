@@ -50,7 +50,7 @@ def entry_point(
     target: TargetPose, half_extents_m: Vec3, bag_size_m: Vec3, grasp: GraspParams
 ) -> Vec3:
     """
-    Purpose:    Where an item passes the bag rim. Slots lie 2 mm from the wall, less than the
+    Purpose:    Where an item passes the bag rim. Slots lie about as close to the wall as the
                 error of a grasp, so going straight down would catch the rim.
     Input:      target slot and bag_size_m in the bag frame. half_extents_m of the item. grasp.
     Output:     Item centre in the bag frame: beside the slot, away from the walls, with its

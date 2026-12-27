@@ -98,10 +98,11 @@ def test_item_passes_the_rim_away_from_the_walls():
 
 
 def test_script_reaches_the_slot_and_touches_down_slowly():
-    # perfect robot without physics: it goes where it is told, and the floor pushes back
+    # robot without physics: it goes where it is told, the floor pushes back, and the fingers
+    # report a small steady side push, which must not make the hand drift
     place, floor = np.array([-0.06, -0.04, 0.061]), 0.061
     goal = GraspGoal(
-        (0.5, -0.3, 0.061), tuple(place), (-0.055, -0.035, 0.34), 0.0, 0.033, 2.0, 0.1
+        (0.5, -0.3, 0.061), tuple(place), (-0.055, -0.035, 0.34), 0.0, 0.033, 3.6, 2.0, 0.1
     )
     script, dt = ScriptedGrasp(goal, GRASP, GRIPPER), GRASP.control_dt_s
     position, radius, yaw, grip = np.array([0.5, -0.28, 0.45]), 0.075, 0.0, 0.0
@@ -110,7 +111,14 @@ def test_script_reaches_the_slot_and_touches_down_slowly():
         wrist = np.array([0.0, 0.0, 5.0 * float(position[2] <= floor)])
         three, zero = np.ones(3), np.zeros(3)
         sensed = Sensed(
-            position, position, yaw, radius * three, grip * three, np.zeros((3, 2)), wrist, zero
+            position,
+            position,
+            yaw,
+            radius * three,
+            grip * three,
+            np.full((3, 2), 0.02),
+            wrist,
+            zero,
         )
         before = script.phase
         command = script.command(sensed, False)

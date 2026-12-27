@@ -249,6 +249,7 @@ class GraspExecutor:
             entry_m=tuple(entry.tolist()),
             place_yaw_rad=yaw,
             item_radius_m=radius,
+            item_weight_N=profile.mass_kg * self._params.gravity_m_per_s2,
             grip_N=grip_force(profile, sim.gripper, sim.grasp, self._params.gravity_m_per_s2),
             approach_speed_m_per_s=step.approach_speed_m_per_s,
         )

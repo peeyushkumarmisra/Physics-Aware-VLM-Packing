@@ -95,11 +95,13 @@ class GraspParams:
     max_grip_share: float
     grip_damping_N_s_per_m: float  # noqa: N815
     lateral_damping_N_s_per_m: float  # noqa: N815
+    lateral_stiffness_N_per_m: float  # noqa: N815
     lateral_speed_m_per_s: float
     max_lateral_offset_m: float
     held_ratio: float
     lost_ratio: float
     touch_force_N: float  # noqa: N815
+    touch_weight_share: float
     force_filter_s: float
     yield_speed_ratio: float
     yield_grip_ratio: float
