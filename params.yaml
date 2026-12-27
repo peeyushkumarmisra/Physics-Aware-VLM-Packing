@@ -35,6 +35,57 @@ tunable: # :ST:
         source: estimate # :SP:
         # true limits per episode lie within nominal * (1 +/- spread)
         limit_spread: 0.15 # :SP:
+    lift: # :SP:
+        source: estimate # :SP:
+        # handle speed per phase: over the bag, taking up the slack, going up
+        gather_speed_m_per_s: 0.15 # :SP:
+        tension_speed_m_per_s: 0.03 # :SP:
+        lift_speed_m_per_s: 0.05 # :SP:
+        max_accel_m_per_s2: 0.10 # :SP:
+        # how far the handle rises after pre-tensioning
+        lift_height_m: 0.10 # :SP:
+        # pre-tension ends when the handle carries this part of the expected weight
+        tension_ratio: 0.5 # :SP:
+        # most the handle may rise while it looks for that tension
+        max_tension_travel_m: 0.05 # :SP:
+        settle_s: 0.5 # :SP:
+        hold_s: 1.0 # :SP:
+        # virtual mass, damping and spring that let the handle give way to the measured pull
+        virtual_mass_kg: 2.0 # :SP:
+        virtual_damping_N_s_per_m: 80.0 # :SP:
+        virtual_stiffness_N_per_m: 400.0 # :SP:
+        max_offset_m: 0.03 # :SP:
+        # sideways pull that is ignored
+        lateral_deadband_N: 1.0 # :SP:
+        # downward pull above this part of the expected weight counts as a snag
+        overload_ratio: 1.3 # :SP:
+        # on a WARNING or a snag: go back down at least this far, then continue slower
+        yield_speed_m_per_s: 0.03 # :SP:
+        yield_distance_m: 0.01 # :SP:
+        slowdown: 0.5 # :SP:
+        # after this many yields the bag is put down again
+        max_yields: 4 # :SP:
+        # the lift only counts as done if the bag rose by this part of lift_height_m
+        min_rise_ratio: 0.8 # :SP:
+        # hand around the handle: finger opening, and how far off the hand may be when it grips
+        hand_radius_m: 0.045 # :SP:
+        max_grip_error_m: 0.01 # :SP:
+    lift_rig: # :SP:
+        # stand-in for the arm: one position-controlled slide per axis
+        source: estimate # :SP:
+        carriage_mass_kg: 1.0 # :SP:
+        position_gain_N_per_m: 20000.0 # :SP:
+        damping_ratio: 1.0 # :SP:
+        # time the items get to come to rest before anything is measured
+        settle_s: 1.0 # :SP:
+        # packed order for the demo and the tests: class, then x, y, z of the centre in the bag
+        # frame, m. Can and toilet paper on the floor, tomato and egg on the toilet paper
+        layout: # :SP:
+            - [coke_can, -0.060, -0.040, 0.061] # :SP:
+            - [onion, -0.060, 0.040, 0.036] # :SP:
+            - [toilet_paper, 0.040, 0.020, 0.050] # :SP:
+            - [tomato, 0.060, 0.030, 0.128] # :SP:
+            - [loose_egg, 0.000, 0.000, 0.129] # :SP:
     # motion of the arm and the scripted grasp
     grasp: # :SP:
         source: estimate # :SP:
@@ -178,6 +229,34 @@ fixed: # :ST:
     bag: # :SP:
         source: estimate # :SP:
         size_m: [0.20, 0.16, 0.30] # :SP:
+    # bag proxy: floor plate, four spring-hinged side panels, rigid handle on pull-only straps
+    polybag: # :SP:
+        source: estimate # :SP:
+        panel_thickness_m: 0.002 # :SP:
+        floor_mass_kg: 0.030 # :SP:
+        panel_mass_kg: 0.015 # :SP:
+        # weak spring that keeps an empty bag open; range of tilt, inwards and outwards
+        hinge_stiffness_N_m_per_rad: 0.10 # :SP:
+        hinge_damping_N_m_s_per_rad: 0.01 # :SP:
+        max_tilt_in_rad: 0.35 # :SP:
+        max_tilt_out_rad: 0.02 # :SP:
+        # film friction: sliding, torsional, rolling
+        friction: [0.4, 0.002, 0.0001] # :SP:
+        condim: 6 # :SP:
+        # soft contact stands in for the give of the film
+        solref: [0.02, 1.0] # :SP:
+        solimp: [0.8, 0.95, 0.003, 0.5, 2.0] # :SP:
+        # two straps per panel, this far left and right of its middle
+        strap_offset_m: 0.05 # :SP:
+        strap_stiffness_N_per_m: 1000.0 # :SP:
+        strap_damping_N_s_per_m: 5.0 # :SP:
+        # handle height above the bag rim at which the straps go taut. Longer straps are gentler,
+        # but the arm must still reach the handle at the top of the lift
+        strap_rise_m: 0.21 # :SP:
+        # handle: box, long side along y. While packing it waits beside the bag, bag frame
+        handle_half_extents_m: [0.012, 0.05, 0.012] # :SP:
+        handle_mass_kg: 0.050 # :SP:
+        handle_park_m: [0.122, 0.0, 0.325] # :SP:
     # physics settings; scripts/sweep_solver.py shows how good they are
     solver: # :SP:
         source: estimate # :SP:
