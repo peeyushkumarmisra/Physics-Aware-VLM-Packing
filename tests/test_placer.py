@@ -149,6 +149,17 @@ def test_no_stack_on_is_obeyed():
     assert _slots(EGG, tight, no_stack_on={CAN.item_id}) == []
 
 
+def test_an_item_may_stand_high_above_a_protected_neighbour():
+    # the onion on the can reaches over the egg, but does not touch it
+    egg = TargetPose(0.0, -0.013, _half(EGG)[2])
+    can = TargetPose(0.0, 0.045, _half(CAN)[2])
+    bag = EMPTY.with_item(EGG, egg).with_item(CAN, can)
+    slots = _slots(ONION, bag, no_stack_on={EGG.item_id})
+    best = next(s for s in slots if s.z > can.z)
+    wall = EMPTY.size_m[1] / 2 - _half(ONION)[1] - PLANNING.clearance_m
+    assert (best.x, best.y) == pytest.approx((can.x, wall))
+
+
 def test_slots_are_repeatable_distinct_and_cover_every_height():
     bag = EMPTY
     for item in (CAN, PAPER):

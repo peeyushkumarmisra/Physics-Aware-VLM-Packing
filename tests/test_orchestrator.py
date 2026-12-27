@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 import packing.orchestrator as orchestrator
+from packing.planners.base import PlannerError
 from packing.schema import (
     EpisodeStatus,
     FaultReport,
@@ -162,3 +163,9 @@ def test_missed_step_ends_incomplete_and_leaves_the_bag_alone():
 def test_duplicate_ids_are_refused():
     with pytest.raises(ValueError, match="unique"):
         orchestrator.run_episode(staged("a", "a"), FakePlanner("aa"), PARAMS)
+
+
+@pytest.mark.parametrize("order", ["a", "abb", "abc"], ids=["missing", "repeated", "unknown"])
+def test_plan_with_wrong_items_is_refused(order):
+    with pytest.raises(PlannerError, match="does not match"):
+        orchestrator.run_episode(staged(*"ab"), FakePlanner(order), PARAMS)

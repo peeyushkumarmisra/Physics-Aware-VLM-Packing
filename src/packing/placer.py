@@ -104,7 +104,8 @@ def _free_spots(
 
     top = rest + 2 * item.profile.half_extents_m[2]
     fits = (top < bag.size_m[2]) | np.isclose(top, bag.size_m[2])
-    free = fits & (support >= params.min_support_ratio) & ~near[:, blocked].any(axis=1)
+    on_blocked = (carrying & (share > 0))[:, blocked].any(axis=1)
+    free = fits & (support >= params.min_support_ratio) & ~on_blocked
     corner_cells = np.rint((spots + reach).sum(axis=1) / params.grid_cell_m)
     columns = (rest, 1 - support, corner_cells, spots[:, 0], spots[:, 1])
     for row in np.column_stack(columns)[free].tolist():

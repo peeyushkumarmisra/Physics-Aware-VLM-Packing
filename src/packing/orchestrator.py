@@ -11,7 +11,7 @@ from typing import Protocol
 
 from packing.judge import PhysicsJudge
 from packing.placer import candidate_poses, packing_density_pct
-from packing.planners.base import Planner
+from packing.planners.base import Planner, check_plan
 from packing.schema import (
     BagState,
     EpisodeResult,
@@ -94,16 +94,17 @@ def run_episode(
                 step, a failed one last. skipped holds the items not packed, starting with a
                 missed one; after a RUPTURE it holds only the items never attempted.
     Complexity: O(n^2 * slots * speeds) judge calls at worst.
-    Hazards:    PlannerError if there is no plan. The caller must call judge.start_episode()
-                before an executor uses step_monitor(). No re-query here: every item left was
-                vetoed against this same bag, so only a new plan for the whole order can help.
+    Hazards:    PlannerError if there is no plan or it names the wrong items. The caller must call
+                judge.start_episode() before an executor uses step_monitor(). No re-query here:
+                every item left was vetoed against this same bag, so only a new plan for the
+                whole order can help.
     """
     by_id = {staged.item.item_id: staged for staged in observed}
     # CONTRACT
     if len(by_id) != len(observed):
         raise ValueError("item ids must be unique")
     request = PlanRequest(tuple(observed), params.bag_size_m, staging_image_png)
-    plan = planner.plan(request)
+    plan = check_plan(planner.plan(request), request)
     queue, bag = deque(plan.order), BagState(params.bag_size_m)
     steps, vetoes, faults = [], [], []
     warned, cycle_time_s, deferred, missed = set(), 0.0, 0, False

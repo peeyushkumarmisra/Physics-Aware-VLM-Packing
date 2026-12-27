@@ -60,8 +60,8 @@ def order_verdicts(
     Purpose:    Packs every possible order into the first free slots, as a planner without a
                 judge would, and counts what the judge would have said.
     Input:      classes of one order, repeats allowed. speed in m/s. params. judge.
-    Output:     Counter: "orders", "stacked" (something rests on another item), "no_slot",
-                "vetoed" (at least one veto) and one count per veto reason.
+    Output:     Counter: "orders", "stacked" (something rests on another item), "no_slot"
+                (an item was left out), "vetoed" (at least one veto) and one count per veto reason.
     Complexity: O(n! * n) placements for n items.
     Hazards:    Slow above six or seven items.
     """
@@ -73,7 +73,7 @@ def order_verdicts(
             pose = next(candidate_poses(item, bag, params.planning), None)
             if pose is None:
                 seen.add("no_slot")
-                break
+                continue
             if pose.z > item.profile.half_extents_m[2]:
                 seen.add("stacked")
             decision = judge.evaluate_plan(item, pose, bag, speed)
@@ -90,7 +90,8 @@ def main() -> None:
     Input:      Command line: --bag, three inner sizes in m.
     Output:     Text on stdout.
     Complexity: Two order_verdicts() calls per order, plus one pair_verdict() per pair and speed.
-    Hazards:    If "vetoed" is 0 for every order, planners can't differ in breakage at rest.
+    Hazards:    Uses nominal limits, so "vetoed": 0 does not rule out breakage under the hidden
+                true limits. Order matters only if some orders are vetoed and others are not.
     """
     parser = argparse.ArgumentParser(description="Does packing order change breakage?")
     parser.add_argument("--bag", type=float, nargs=3, metavar=("X", "Y", "Z"))
