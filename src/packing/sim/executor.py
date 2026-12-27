@@ -48,7 +48,7 @@ class GraspRun:
         self.faults: list[FaultReport] = []
         self.last_action = np.zeros(ACT_DIM, dtype=np.float32)
         self.sensed = robot.sense()
-        self._warned_now = False
+        self.warned_now = False
         self._start_s = world.data.time
 
     @property
@@ -74,7 +74,7 @@ class GraspRun:
         Complexity: O(substeps) physics steps.
         Hazards:    Stops at once on RUPTURE, so the arm is halted within one physics step.
         """
-        self._warned_now = False
+        self.warned_now = False
         for _ in range(self._substeps):
             result = self.world.step()
             self.faults += result.faults
@@ -86,12 +86,12 @@ class GraspRun:
                 self.robot.halt()
                 return
             if result.status is Status.WARNING:
-                self._warned_now, self.status = True, Status.WARNING
+                self.warned_now, self.status = True, Status.WARNING
 
     def _tick(self, action: np.ndarray, max_speed: float, max_grip_change: float) -> None:
         """One control step: sense, decide, correct, move, then run the physics."""
         self.sensed = self.robot.sense()
-        command = self.script.command(self.sensed, self._warned_now)
+        command = self.script.command(self.sensed, self.warned_now)
         if self.script.phase in CONTACT_PHASES:
             command = corrected(command, action, max_speed, max_grip_change)
         self.robot.apply(command, self.sensed)
@@ -129,8 +129,8 @@ class GraspRun:
         Complexity: O(simulated time) physics steps.
         Hazards:    None.
         """
-        for _ in range(round(seconds / self._sim.grasp.control_dt_s)):
-            self._physics()
+        for _ in range(round(seconds / self._sim.solver.timestep_s)):
+            self.faults += self.world.step().faults
 
     def outcome(self) -> StepOutcome:
         """

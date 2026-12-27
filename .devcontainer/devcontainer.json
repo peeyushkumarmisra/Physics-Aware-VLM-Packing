@@ -27,6 +27,8 @@
     "runArgs": [ // :SP:
         // short container name matching the project folder name
         "--name", "vlm-packing", // :SP:
+        // the GTX 1650 for training the grasp policy
+        "--gpus=all", // :SP:
         // extra shared memory for rendering/simulation stability
         "--shm-size=512m", // :SP:
         // let MuJoCo interactive viewer open windows on Windows through WSLg

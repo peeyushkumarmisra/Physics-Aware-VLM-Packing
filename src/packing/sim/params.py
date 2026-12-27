@@ -1,7 +1,7 @@
 """
 params.py
 What:  Typed view of the simulation and grasp blocks of params.yaml.
-Core:  SolverParams, WorkcellParams, GripperParams, GraspParams, SimParams
+Core:  SolverParams, WorkcellParams, GripperParams, GraspParams, SweepParams, SimParams
 Shell: load_sim_params
 """
 
@@ -107,11 +107,28 @@ class GraspParams:
 
 # TYPED
 @dataclass(frozen=True)
+class SweepParams:
+    """Settings tried by scripts/sweep_solver.py and scripts/check_stacks.py."""
+
+    timesteps_s: tuple[float, ...]
+    damping_ratios: tuple[float, ...]
+    impedances: tuple[tuple[float, float], ...]
+    condims: tuple[int, ...]
+    drop_time_s: float
+    rest_share: float
+    stack_time_s: float
+    stack_offsets_m: tuple[float, ...]
+    stack_tolerance_m: float
+
+
+# TYPED
+@dataclass(frozen=True)
 class SimParams:
     solver: SolverParams
     workcell: WorkcellParams
     gripper: GripperParams
     grasp: GraspParams
+    sweep: SweepParams
 
     def __post_init__(self) -> None:
         # CONTRACT
@@ -152,4 +169,5 @@ def load_sim_params(path: str | Path = DEFAULT_PARAMS_PATH) -> SimParams:
         workcell=read_block(fixed["workcell"], WorkcellParams),
         gripper=read_block(fixed["gripper"], GripperParams),
         grasp=read_block(tunable["grasp"], GraspParams),
+        sweep=read_block(tunable["sweep"], SweepParams),
     )

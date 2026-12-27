@@ -71,7 +71,10 @@ class SensorAdapter:
         self._scene, model = scene, scene.model
         item_of_body = {body: item_id for item_id, body in scene.item_bodies.items()}
         root_source = {body: ContactSource.NEIGHBOR_ITEM for body in item_of_body}
-        root_source[model.body(ARM_BODY).id] = ContactSource.GRIPPER
+        arm = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, ARM_BODY)
+        # the physics checks run without an arm
+        if arm >= 0:
+            root_source[arm] = ContactSource.GRIPPER
         if model.body(scene.bag_body).name == POLYBAG:
             root_source[scene.bag_body] = ContactSource.BAG_WALL
         bodies = model.geom_bodyid

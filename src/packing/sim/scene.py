@@ -221,6 +221,17 @@ def build_gripper(params: GripperParams) -> mujoco.MjSpec:
             mass=p.finger_mass_kg / 2,
             rgba=GRAY,
         )
+        # picture of the rail that carries the finger; it has no mass and touches nothing
+        finger.add_geom(
+            name=f"rail_{i}",
+            type=box,
+            pos=(-p.max_radius_m / 4, 0, p.pad_half_height_m - 2 * core_half_height),
+            size=(p.max_radius_m / 4, p.finger_half_width_m, p.finger_thickness_m / 2),
+            mass=0,
+            contype=0,
+            conaffinity=0,
+            rgba=DARK,
+        )
         finger.add_geom(
             name=f"pad_{i}",
             type=box,
@@ -304,6 +315,31 @@ def _add_egg_cup(
         )
 
 
+def _add_arm(spec: mujoco.MjSpec, sim: SimParams, visuals: bool) -> None:
+    """
+    Purpose:    Arm with gripper on its pedestal.
+    Input:      spec to edit. sim. visuals, False leaves out the arm meshes.
+    Output:     None.
+    Complexity: O(mesh size) time and memory.
+    Hazards:    All names get the prefix "arm/", those of the hand "arm/hand/".
+    """
+    cell, world = sim.workcell, spec.worldbody
+    x, y, height = cell.arm_base_m
+    # decoration under the arm; it must not collide with the arm's own base
+    world.add_geom(
+        name="pedestal",
+        type=mujoco.mjtGeom.mjGEOM_CYLINDER,
+        pos=(x, y, height / 2),
+        size=(cell.pedestal_radius_m, height / 2, 0),
+        rgba=DARK,
+        contype=0,
+        conaffinity=0,
+    )
+    arm = _load_arm(visuals)
+    arm.attach(build_gripper(sim.gripper), site=arm.site("attachment_site"), prefix="hand/")
+    spec.attach(arm, frame=world.add_frame(pos=cell.arm_base_m), prefix="arm/")
+
+
 def add_item(
     spec: mujoco.MjSpec, item: Item, position_m: Vec3, yaw_rad: float, solver: SolverParams
 ) -> None:
@@ -359,12 +395,14 @@ def build_scene(
     packed: Sequence[PlacedItem] = (),
     add_bag: Callable[[mujoco.MjSpec], None] | None = None,
     visuals: bool = True,
+    with_arm: bool = True,
 ) -> Scene:
     """
     Purpose:    The whole work cell of one episode.
     Input:      params, sim. staged, items at their true world poses. packed, items that already
                 lie in the bag. add_bag, V3's function that adds the polybag with a body named
                 "bag"; None adds the rigid test box. visuals, False leaves out the arm meshes.
+                with_arm, False gives table, bag and items only, for the physics checks.
     Output:     Scene.
     Complexity: O(items) time and memory, plus the arm.
     Hazards:    ValueError from MuJoCo if two items share an item_id.
@@ -382,20 +420,8 @@ def build_scene(
         priority=HARD,
         rgba=(0.55, 0.45, 0.35, 1),
     )
-    x, y, height = cell.arm_base_m
-    # decoration under the arm; it must not collide with the arm's own base
-    world.add_geom(
-        name="pedestal",
-        type=mujoco.mjtGeom.mjGEOM_CYLINDER,
-        pos=(x, y, height / 2),
-        size=(cell.pedestal_radius_m, height / 2, 0),
-        rgba=DARK,
-        contype=0,
-        conaffinity=0,
-    )
-    arm = _load_arm(visuals)
-    arm.attach(build_gripper(sim.gripper), site=arm.site("attachment_site"), prefix="hand/")
-    spec.attach(arm, frame=world.add_frame(pos=cell.arm_base_m), prefix="arm/")
+    if with_arm:
+        _add_arm(spec, sim, visuals)
     if add_bag is None:
         add_test_box(spec, params.bag_size_m, cell.box_wall_m)
     else:

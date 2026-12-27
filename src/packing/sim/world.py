@@ -5,6 +5,8 @@ Core:  none
 Shell: World.step, check_solver
 """
 
+from collections.abc import Callable
+
 import mujoco
 
 from packing.judge import PhysicsJudge
@@ -42,6 +44,8 @@ class World:
         self._sensors = SensorAdapter(scene)
         mujoco.mj_forward(self.model, self.data)
         self.frame: SensorFrame = self._sensors.read(self.data)
+        # called after every physics step, for example to refresh a viewer
+        self.on_step: Callable[[], None] | None = None
 
     def step(self) -> MonitorResult:
         """
@@ -54,6 +58,8 @@ class World:
         mujoco.mj_step(self.model, self.data)
         check_solver(self.data)
         self.frame = self._sensors.read(self.data)
+        if self.on_step is not None:
+            self.on_step()
         return self.judge.step_monitor(
             self.frame.contacts,
             self.frame.poses,

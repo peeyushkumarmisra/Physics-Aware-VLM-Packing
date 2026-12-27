@@ -44,6 +44,19 @@ PYTHONPATH=src python3 scripts/dry_run.py --planner cached --seed 1     # same i
 PYTHONPATH=src python3 scripts/check_order.py                           # does packing order change breakage?
 ```
 
+Version 2, in MuJoCo (the arm meshes need `git lfs pull` once):
+
+```bash
+PYTHONPATH=src python3 scripts/sweep_solver.py                          # are contact forces trustworthy?
+PYTHONPATH=src python3 scripts/check_stacks.py                          # which stacks really stay up?
+PYTHONPATH=src python3 scripts/evaluate_grasp.py                        # scripted grasp, per item class
+PYTHONPATH=src python3 scripts/run_packing.py --view                    # pack one order, live window
+PYTHONPATH=src python3 scripts/train_grasp.py                           # train the grasp policy (PyTorch)
+PYTHONPATH=src python3 scripts/evaluate_grasp.py --policy runs/grasp/best.pt
+```
+
+The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
+
 The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates until V2 calibrates them.
 
 <!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->

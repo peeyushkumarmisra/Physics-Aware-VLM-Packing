@@ -88,6 +88,22 @@ tunable: # :ST:
         yaw_steps: 24 # :SP:
         # a gap this wide beside every finger is good enough
         enough_gap_m: 0.004 # :SP:
+    # scripts/sweep_solver.py and scripts/check_stacks.py; no arm involved
+    sweep: # :SP:
+        source: estimate # :SP:
+        timesteps_s: [0.0005, 0.001, 0.002] # :SP:
+        damping_ratios: [0.5, 0.7, 1.0] # :SP:
+        # solimp dmin and dmax
+        impedances: [[0.9, 0.95], [0.95, 0.99]] # :SP:
+        condims: [3, 4, 6] # :SP:
+        drop_time_s: 1.0 # :SP:
+        # share of the drop, at its end, that counts as resting
+        rest_share: 0.2 # :SP:
+        stack_time_s: 3.0 # :SP:
+        # sideways placement errors tried for every stack
+        stack_offsets_m: [0.0, 0.002, 0.005] # :SP:
+        # an item that moved further than this from its slot did not stay
+        stack_tolerance_m: 0.01 # :SP:
     # reinforcement learning of the grasp policy
     rl: # :SP:
         ppo: # :SP:
@@ -167,7 +183,7 @@ fixed: # :ST:
         # table top is z = 0
         table_center_m: [0.35, -0.10, -0.02] # :SP:
         table_half_extents_m: [0.60, 0.55, 0.02] # :SP:
-        arm_base_m: [0.40, 0.15, 0.20] # :SP:
+        arm_base_m: [0.40, 0.10, 0.20] # :SP:
         pedestal_radius_m: 0.08 # :SP:
         # rigid test box around the bag volume, used until the V3 polybag takes its place
         box_wall_m: 0.005 # :SP:
@@ -182,15 +198,16 @@ fixed: # :ST:
         fingers: 3 # :SP:
         # flange to the middle of the pads; long, so the wrist stays above the bag
         reach_m: 0.30 # :SP:
-        finger_length_m: 0.075 # :SP:
+        finger_length_m: 0.090 # :SP:
         finger_half_width_m: 0.006 # :SP:
         finger_thickness_m: 0.006 # :SP:
         pad_thickness_m: 0.003 # :SP:
         pad_half_height_m: 0.010 # :SP:
         min_radius_m: 0.012 # :SP:
         max_radius_m: 0.075 # :SP:
-        stem_radius_m: 0.025 # :SP:
-        palm_radius_m: 0.035 # :SP:
+        # stem and palm are no wider than an egg, so they never touch a taller neighbour
+        stem_radius_m: 0.018 # :SP:
+        palm_radius_m: 0.022 # :SP:
         palm_half_height_m: 0.008 # :SP:
         stem_mass_kg: 0.40 # :SP:
         palm_mass_kg: 0.20 # :SP:
@@ -220,9 +237,10 @@ fixed: # :ST:
             soft_ratio: 0.75 # :SP:
             soft_ratio_overrides: {} # :SP:
             nominal_limits: # :SP:
-                # above the axial limit, because axial force also counts as total force
-                max_total_normal_force_N: 30.0 # :SP:
-                max_axial_normal_force_N: 25.0 # :SP:
+                # an egg squeezed at both ends has twice the contact force as axial force, so the
+                # axial limit must stay below 2 * peak and below total, or it could never trip
+                max_total_normal_force_N: 12.0 # :SP:
+                max_axial_normal_force_N: 9.0 # :SP:
                 max_lateral_normal_force_N: 8.0 # :SP:
                 max_peak_contact_force_N: 5.0 # :SP:
                 max_shear_force_N: 4.0 # :SP:

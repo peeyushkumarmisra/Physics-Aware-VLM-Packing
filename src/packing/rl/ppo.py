@@ -298,7 +298,8 @@ def train(
                 is_best = len(recent) == recent.maxlen and (success, mean_return) > best_score
                 if is_best:
                     best_score = (success, mean_return)
-                if is_best or updates % params.save_every_updates == 0:
+                last = steps >= params.total_steps
+                if is_best or last or updates % params.save_every_updates == 0:
                     state = {
                         "task": task,
                         "sizes": list(sizes),

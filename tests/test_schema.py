@@ -37,7 +37,7 @@ def test_every_class_has_a_profile():
 def test_contract_matches_spec_and_is_json():
     contract = json.loads(json.dumps(item_contract(EGG, ItemState())))
     assert contract["class"] == "loose_egg"
-    assert contract["nominal_limits"]["max_axial_normal_force_N"] == pytest.approx(25.0)
+    assert contract["nominal_limits"]["max_axial_normal_force_N"] == pytest.approx(9.0)
     assert contract["state"]["status"] == "OK"
     assert "max_axial_normal_force_N" not in item_contract(CAN, ItemState())["nominal_limits"]
 
