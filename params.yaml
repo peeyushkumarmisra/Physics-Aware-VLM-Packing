@@ -197,7 +197,8 @@ fixed: # :ST:
         source: estimate # :SP:
         fingers: 3 # :SP:
         # flange to the middle of the pads; long, so the wrist stays above the bag
-        reach_m: 0.30 # :SP:
+        # and clear of the parked bag handle
+        reach_m: 0.34 # :SP:
         finger_length_m: 0.090 # :SP:
         finger_half_width_m: 0.006 # :SP:
         finger_thickness_m: 0.006 # :SP:
