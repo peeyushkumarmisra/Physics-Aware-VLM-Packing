@@ -4,13 +4,16 @@ What:  Tests the scripted grasp per item class, and a trained policy against it 
 Usage: PYTHONPATH=src python3 scripts/evaluate_grasp.py                 (script only)
        PYTHONPATH=src python3 scripts/evaluate_grasp.py --policy runs/grasp/best.pt
 Core:  summarize, is_accepted
-Shell: evaluate, main
+Shell: evaluate, main (episodes run in parallel processes)
 """
 
 import argparse
 import json
+import multiprocessing
+import os
+import time
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +24,7 @@ from packing.rl.grasp_env import GraspEnv
 from packing.sim.executor import POLICY_TASK
 
 ROOT = Path(__file__).parents[1]
+PARAMS_PATH = str(ROOT / "params.yaml")
 RATES = ("success", "rupture", "missed", "warned")
 
 
@@ -56,25 +60,50 @@ def is_accepted(policy: dict[str, float], script: dict[str, float]) -> bool:
     )
 
 
-def evaluate(
-    env: GraspEnv, act: Callable[[np.ndarray], np.ndarray], episodes: int
-) -> dict[str, list[dict]]:
+def _start_worker(policy_path: Path | None) -> None:
     """
-    Purpose:    Plays the same fixed episodes with any controller.
-    Input:      env. act, observation to action. episodes; the seeds are 0 to episodes - 1.
+    Purpose:    Gives every process its own simulation and controller, loaded once.
+    Input:      policy_path of best.pt, or None for the script alone.
+    Output:     None. Sets the two globals that _play() reads.
+    Complexity: As GraspEnv and load_policy().
+    Hazards:    Only for the processes of evaluate().
+    """
+    global _env, _act
+    _env, _act = GraspEnv(PARAMS_PATH), lambda _: np.zeros(ACT_DIM)
+    if policy_path is not None:
+        from packing.rl.policy import load_policy
+
+        _act = load_policy(policy_path, POLICY_TASK)
+
+
+def _play(seed: int) -> tuple[str, dict]:
+    """One episode: item class and info dict. The same seed gives the same episode."""
+    obs, _ = _env.reset(seed)
+    while True:
+        step = _env.step(_act(obs))
+        obs = step.obs
+        if step.terminated or step.truncated:
+            return _env.item.profile.cls.value, dict(step.info)
+
+
+def evaluate(policy_path: Path | None, episodes: int, workers: int) -> dict[str, list[dict]]:
+    """
+    Purpose:    Plays the same fixed episodes with the script or a policy, and shows progress.
+    Input:      policy_path, None for the script. episodes; the seeds are 0 to episodes - 1.
+                workers, number of processes.
     Output:     Item class -> list of info dicts.
-    Complexity: O(episodes) simulated picks.
-    Hazards:    None.
+    Complexity: O(episodes / workers) simulated picks.
+    Hazards:    An error in one episode ends the whole evaluation.
     """
-    results = defaultdict(list)
-    for seed in range(episodes):
-        obs, _ = env.reset(seed)
-        while True:
-            step = env.step(act(obs))
-            obs = step.obs
-            if step.terminated or step.truncated:
-                break
-        results[env.item.profile.cls.value].append(dict(step.info))
+    # the processes already use all cores; more threads inside each would only slow them down
+    os.environ["OMP_NUM_THREADS"] = "1"
+    results, start = defaultdict(list), time.monotonic()
+    context = multiprocessing.get_context("spawn")
+    with context.Pool(min(workers, episodes), _start_worker, (policy_path,)) as pool:
+        for done, (cls, info) in enumerate(pool.imap_unordered(_play, range(episodes)), 1):
+            results[cls].append(info)
+            end = next((k for k in ("success", "rupture", "missed") if info[k]), "unknown")
+            print(f"{done}/{episodes}  {time.monotonic() - start:.0f} s  {cls}: {end}", flush=True)
     return results
 
 
@@ -106,17 +135,14 @@ def main() -> None:
     parser.add_argument("--policy", type=Path)
     parser.add_argument("--episodes", type=int, default=200)
     args = parser.parse_args()
-    params_path = str(ROOT / "params.yaml")
+    ppo = load_ppo_params(PARAMS_PATH)
     # CONTRACT
-    if not 0 < args.episodes < load_ppo_params(params_path).first_train_seed:
+    if not 0 < args.episodes < ppo.first_train_seed:
         raise ValueError("the number of episodes must be positive and below first_train_seed")
-    env = GraspEnv(params_path)
-    script = report("scripted grasp", evaluate(env, lambda _: np.zeros(ACT_DIM), args.episodes))
+    script = report("scripted grasp", evaluate(None, args.episodes, ppo.num_envs))
     if args.policy is None:
         return
-    from packing.rl.policy import load_policy
-
-    policy = report("policy", evaluate(env, load_policy(args.policy, POLICY_TASK), args.episodes))
+    policy = report("policy", evaluate(args.policy, args.episodes, ppo.num_envs))
     accepted = is_accepted(policy, script)
     print("\naccepted: use the policy" if accepted else "\nnot accepted: keep the scripted grasp")
     out = args.policy.parent / "evaluation.json"

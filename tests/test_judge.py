@@ -214,7 +214,8 @@ def test_supporters_share_the_weight():
     decision = gate(put(heavy(ROLL, 1.9), height_of(EGG)), four_eggs())
     assert decision.reason is VetoReason.STACK_OVERLOAD
     assert decision.item_id.startswith(ItemClass.LOOSE_EGG)
-    assert decision.value == pytest.approx((1.9 / 4 + EGG.profile.mass_kg) * GRAVITY)
+    # axial load: pressed from above and held from below
+    assert decision.value == pytest.approx((2 * 1.9 / 4 + EGG.profile.mass_kg) * GRAVITY)
 
 
 def test_slowing_down_clears_an_impact_veto():

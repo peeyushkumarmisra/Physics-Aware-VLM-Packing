@@ -164,7 +164,8 @@ class GraspEnv:
         Output:     obs (obs_dim,) and critic_obs (critic_dim,), float32.
         Complexity: One model build and some simulated seconds.
         Hazards:    Draws again if the packed items do not lie still, for example because one
-                    rolled off a round top. RuntimeError if that happens MAX_RESETS times.
+                    rolled off a round top. RuntimeError if that happens MAX_RESETS times, or if
+                    the arm never gets to the item, which no other draw would cure.
         """
         rng = np.random.default_rng(seed)
         for _ in range(MAX_RESETS):
@@ -187,6 +188,9 @@ class GraspEnv:
             self._run.advance(np.zeros(ACT_DIM), self._settings.policy_dt_s)
             if not self._run.finished:
                 return self._observe()
+            # NEGATIVE SPACE
+            if self._run.status is not Status.RUPTURE:
+                raise RuntimeError(f"seed {seed}: the arm did not reach the item in time")
         raise RuntimeError(f"no usable start state found for seed {seed}")
 
     def _worst_load(self) -> tuple[LoadRatios, float]:

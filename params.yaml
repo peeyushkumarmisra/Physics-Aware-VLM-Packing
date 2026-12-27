@@ -59,7 +59,7 @@ tunable: # :ST:
         overtravel_m: 0.006 # :SP:
         # extra opening around an item: before the grasp, and when letting go
         open_margin_m: 0.018 # :SP:
-        release_margin_m: 0.005 # :SP:
+        release_margin_m: 0.003 # :SP:
         finger_speed_m_per_s: 0.03 # :SP:
         # grip = safety * weight / (friction * fingers), at least the minimum
         grip_safety: 3.0 # :SP:
@@ -200,9 +200,10 @@ fixed: # :ST:
         # and clear of the parked bag handle
         reach_m: 0.34 # :SP:
         finger_length_m: 0.090 # :SP:
-        finger_half_width_m: 0.006 # :SP:
-        finger_thickness_m: 0.006 # :SP:
-        pad_thickness_m: 0.003 # :SP:
+        # slim, so two fingers fit between an item and the walls of a bag corner
+        finger_half_width_m: 0.003 # :SP:
+        finger_thickness_m: 0.004 # :SP:
+        pad_thickness_m: 0.002 # :SP:
         pad_half_height_m: 0.010 # :SP:
         min_radius_m: 0.012 # :SP:
         max_radius_m: 0.075 # :SP:
