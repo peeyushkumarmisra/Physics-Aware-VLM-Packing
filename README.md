@@ -35,6 +35,15 @@ Python 3.12 (`python:3.12-slim` in Docker) · MuJoCo · NumPy · PyYAML · pytes
 
 ## How to run
 
-Open `vlm-packing` in VS Code and click **Reopen in Container**. Runnable commands will be added starting in V1.
+Open the project folder in VS Code and click **Reopen in Container**. Then, in the VS Code terminal:
+
+```bash
+pytest                                                                  # all tests
+PYTHONPATH=src python3 scripts/dry_run.py --planner rule --seed 1       # plan one order, heaviest first
+PYTHONPATH=src python3 scripts/dry_run.py --planner cached --seed 1     # same items, plan read from a JSON file
+PYTHONPATH=src python3 scripts/check_order.py                           # does packing order change breakage?
+```
+
+The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates until V2 calibrates them.
 
 <!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->
