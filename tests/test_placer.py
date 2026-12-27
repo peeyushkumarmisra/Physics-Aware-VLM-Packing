@@ -137,6 +137,13 @@ def test_poor_support_is_skipped_and_two_supports_add_up():
     assert [s.z for s in slots] == pytest.approx([2 * hz + _half(PAPER)[2]] * len(slots))
 
 
+def test_one_round_top_is_skipped_but_other_slots_are_still_offered():
+    onion = EMPTY.with_item(ONION, TargetPose(0.0, 0.0, _half(ONION)[2]))
+    assert {s.z for s in _slots(EGG, onion)} == {_half(EGG)[2]}
+    tight = _tight_bag(ONION)
+    assert _slots(EGG, tight.with_item(ONION, _slots(ONION, tight)[0])) == []
+
+
 def test_no_stack_on_is_obeyed():
     bag = EMPTY.with_item(CAN, TargetPose(0.0, 0.0, _half(CAN)[2]))
     floor = _half(EGG)[2]
@@ -176,9 +183,14 @@ def test_slots_are_repeatable_distinct_and_cover_every_height():
     assert [s.z - _half(EGG)[2] for s in few] == pytest.approx(rests)
 
 
-def test_five_typical_items_fit_in_every_order():
+def test_five_typical_items_fit_unless_the_wide_roll_comes_too_late():
     stuck = [order for order in itertools.permutations(FIVE) if not _fits(EMPTY, order)]
-    assert [[item.item_id for item in order] for order in stuck] == []
+    # the roll needs free floor, because nothing may stand on one round top
+    wide_first = (ItemClass.TOMATO, ItemClass.ONION, ItemClass.COKE_CAN)
+    for order in stuck:
+        classes = [item.profile.cls for item in order]
+        roll = classes.index(ItemClass.TOILET_PAPER)
+        assert all(classes.index(cls) < roll for cls in wide_first)
 
 
 def test_yaw_only_matters_for_items_that_are_not_round():

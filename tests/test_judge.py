@@ -23,6 +23,7 @@ from packing.schema import (
     Limits,
     Metric,
     PlacedItem,
+    Shape,
     Status,
     TargetPose,
     VetoReason,
@@ -37,8 +38,15 @@ DT = 0.002
 STEPS = round(WINDOW_S / DT)
 HUGE, TINY = 1e9, 1e-6
 
+
+def flat(item):
+    """Same item with a flat top, so that one other item may stand on it."""
+    return replace(item, profile=replace(item.profile, shape=Shape.CYLINDER))
+
+
 EGG = Item("loose_egg_01", PARAMS.profiles[ItemClass.LOOSE_EGG])
-TOMATO = Item("tomato_01", PARAMS.profiles[ItemClass.TOMATO])
+ROUND_TOMATO = Item("tomato_01", PARAMS.profiles[ItemClass.TOMATO])
+TOMATO = flat(ROUND_TOMATO)
 ONION = Item("onion_01", PARAMS.profiles[ItemClass.ONION])
 ROLL = Item("toilet_paper_01", PARAMS.profiles[ItemClass.TOILET_PAPER])
 CAN = Item("coke_can_01", PARAMS.profiles[ItemClass.COKE_CAN])
@@ -147,7 +155,7 @@ def test_touching_the_wall_is_allowed_and_nan_is_not():
 @pytest.mark.parametrize(
     ("new", "below", "ratio"),
     [
-        (put(CAN, height_of(EGG)), put(EGG), (0.022 / 0.033) ** 2),
+        (put(CAN, height_of(EGG)), put(flat(EGG)), (0.022 / 0.033) ** 2),
         (put(CAN, height_of(TOMATO), x=0.033), put(TOMATO), 2 / 3 - math.sqrt(3) / (2 * math.pi)),
         (put(CAN, 0.1), put(EGG), 0.0),
     ],
@@ -158,6 +166,14 @@ def test_unstable_support_veto(new, below, ratio):
     assert (decision.reason, decision.item_id) == (VetoReason.UNSTABLE_SUPPORT, CAN.item_id)
     assert decision.value == pytest.approx(ratio)
     assert decision.limit == pytest.approx(PARAMS.planning.min_support_ratio)
+
+
+@pytest.mark.parametrize("below", [EGG, ROUND_TOMATO, ONION], ids=lambda i: i.item_id)
+def test_one_round_top_alone_carries_nothing(below):
+    small = heavy(EGG, EGG.profile.mass_kg, 2)
+    decision = gate(put(small, height_of(below)), [put(below)])
+    assert (decision.reason, decision.value) == (VetoReason.UNSTABLE_SUPPORT, 0.0)
+    assert gate(put(small, height_of(below)), [put(flat(below))]).approved
 
 
 def test_centre_of_mass_needs_half_the_footprint_at_any_setting():
@@ -197,7 +213,7 @@ def test_resting_load_the_monitor_would_call_a_bruise_is_refused():
 
 def test_gate_adds_both_sides_of_an_item_like_the_monitor():
     strong_point = replace(EGG.profile.nominal_limits, max_peak_contact_force_N=HUGE)
-    egg = Item(EGG.item_id, replace(EGG.profile, nominal_limits=strong_point))
+    egg = flat(Item(EGG.item_id, replace(EGG.profile, nominal_limits=strong_point)))
     small = replace(CAN.profile, half_extents_m=(0.02, 0.02, 0.03), mass_kg=0.6)
     decision = gate(put(Item("small_can_01", small), height_of(egg)), [put(egg)])
     assert (decision.reason, decision.item_id) == (VetoReason.STACK_OVERLOAD, egg.item_id)

@@ -5,7 +5,8 @@ Core:  evaluate_plan and its checks (_bounds_excess, _support_excess, _stack_exc
        _impact_excess); _measure, _windowed, _main_source and _escaped for the monitor
 Shell: start_episode, step_monitor (both change the judge's own per-episode memory)
 Shapes: every item class is round seen from above, so a footprint is a disc of radius
-        half_extents x and yaw does not matter. Round tops count as flat over that whole disc.
+        half_extents x and yaw does not matter. Round tops count as flat over that whole disc,
+        but one round top alone never carries an item.
 """
 
 import math
@@ -30,6 +31,7 @@ from packing.schema import (
     Params,
     PlacedItem,
     PlanDecision,
+    Shape,
     Status,
     TargetPose,
     Vec3,
@@ -182,16 +184,21 @@ def _support_excess(
     new: PlacedItem, placed: Iterable[PlacedItem], min_ratio: float
 ) -> Iterator[_Excess]:
     """
-    Purpose:    Refuses poses where the item would tip or fall.
+    Purpose:    Refuses poses where the item would tip, fall or roll off a round top.
     Input:      new, item at its target pose. placed, items in the bag. min_ratio, 0 to 1.
     Output:     One _Excess if too little of the footprint is supported; value < limit here.
     Complexity: O(n) time, O(n) memory.
     Hazards:    A support that misses the centre of mass fits in half the disc, so a ratio of at
                 least COM_SUPPORT_RATIO also proves that the centre is supported. A min_ratio
-                below that has no effect. Balance on a round top is not judged.
+                below that has no effect. In simulation items rolled off a single round top, so
+                it counts as no support. Several round tops together are allowed, but that case
+                was never simulated.
     """
     on_floor = new.pose.z - new.item.profile.half_extents_m[2] <= FLOAT_TOL_M
-    ratio = 1.0 if on_floor else sum(part for _, part in _supporters(new, placed))
+    below = _supporters(new, placed)
+    ratio = 1.0 if on_floor else sum(part for _, part in below)
+    if len(below) == 1 and below[0][0].profile.shape is not Shape.CYLINDER:
+        ratio = 0.0
     needed = max(min_ratio, COM_SUPPORT_RATIO)
     if ratio < needed:
         yield _Excess(new.item.item_id, ratio, needed)

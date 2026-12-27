@@ -70,6 +70,7 @@ def _free_spots(
     Complexity: O(m * n) time and memory for m positions and n placed items.
     Hazards:    Rest height is the highest top under the footprint plus clearance, so nothing is
                 ever overhead. A box and a disc share area as two boxes, so support reads high.
+                Skips spots on one round top alone, the same rule as in PhysicsJudge.
     """
     half, is_disc = _footprint(item, yaw)
     reach = np.array(bag.size_m[:2]) / 2 - half - params.clearance_m
@@ -80,6 +81,9 @@ def _free_spots(
     discs = np.array([d for _, d in shapes], dtype=bool)
     centres = np.array([(p.pose.x, p.pose.y) for p in bag.placed]).reshape(-1, 2)
     tops = np.array([p.pose.z + p.item.profile.half_extents_m[2] for p in bag.placed])
+    round_top = np.array(
+        [p.item.profile.shape is not Shape.CYLINDER for p in bag.placed], dtype=bool
+    )
     blocked = np.array([p.item.item_id in no_stack_on for p in bag.placed], dtype=bool)
 
     axes = [np.append(np.arange(-r, r, params.grid_cell_m), r) for r in reach]
@@ -104,8 +108,10 @@ def _free_spots(
 
     top = rest + 2 * item.profile.half_extents_m[2]
     fits = (top < bag.size_m[2]) | np.isclose(top, bag.size_m[2])
-    on_blocked = (carrying & (share > 0))[:, blocked].any(axis=1)
-    free = fits & (support >= params.min_support_ratio) & ~on_blocked
+    bearing = carrying & (share > 0)
+    on_blocked = bearing[:, blocked].any(axis=1)
+    on_one_round = (bearing.sum(axis=1) == 1) & bearing[:, round_top].any(axis=1)
+    free = fits & (support >= params.min_support_ratio) & ~on_blocked & ~on_one_round
     corner_cells = np.rint((spots + reach).sum(axis=1) / params.grid_cell_m)
     columns = (rest, 1 - support, corner_cells, spots[:, 0], spots[:, 1])
     for row in np.column_stack(columns)[free].tolist():

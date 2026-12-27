@@ -39,7 +39,7 @@ from packing.staging import observe
 
 # item offset and speed, three load shares, worst neighbour, time left
 PRIVILEGED_DIM = 2 * AXES + 3 + 1 + 1
-MAX_RESETS = 50
+MAX_RESETS = 10
 
 
 class LoadRatios(NamedTuple):
@@ -167,7 +167,7 @@ class GraspEnv:
                     rolled off a round top. RuntimeError if that happens MAX_RESETS times, or if
                     the arm never gets to the item, which no other draw would cure.
         """
-        rng = np.random.default_rng(seed)
+        rng, reason = np.random.default_rng(seed), ""
         for _ in range(MAX_RESETS):
             staged, step, packed = self._task(rng)
             items = [staged.item, *(p.item for p in packed)]
@@ -180,6 +180,7 @@ class GraspEnv:
             for _ in range(round(self._sim.grasp.settle_s / self._sim.solver.timestep_s)):
                 broken = broken or world.step().status is Status.RUPTURE
             if broken:
+                reason = "an item broke or rolled away while the bag settled"
                 continue
             # forget the loads of the settling
             judge.start_episode(items, self._limits)
@@ -191,7 +192,8 @@ class GraspEnv:
             # NEGATIVE SPACE
             if self._run.status is not Status.RUPTURE:
                 raise RuntimeError(f"seed {seed}: the arm did not reach the item in time")
-        raise RuntimeError(f"no usable start state found for seed {seed}")
+            reason = str(self._run.faults[-1])
+        raise RuntimeError(f"no usable start state found for seed {seed}: {reason}")
 
     def _worst_load(self) -> tuple[LoadRatios, float]:
         """Load shares of our item, and the worst share of any other item."""
