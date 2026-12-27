@@ -140,13 +140,13 @@ def make_episodes(params: Params, bench: BenchmarkParams) -> tuple[Episode, ...]
     Complexity: O(e * n) time and memory for e episodes of n items, plus draw_item_sets.
     Hazards:    ValueError if too few item sets exist or the staging area is too small.
                 Each episode has its own generator; sharing one would tie episodes together.
+                Ids do not name the class: a planner could read through label noise otherwise.
     """
     episodes = []
     for set_index, classes in enumerate(draw_item_sets(bench, params.profiles)):
         items = [
-            Item(f"{cls}_{number:02d}", params.profiles[cls])
-            for cls, count in Counter(classes).items()
-            for number in range(1, count + 1)
+            Item(f"item_{number:02d}", params.profiles[cls])
+            for number, cls in enumerate(classes, start=1)
         ]
         for repeat in range(bench.repeats):
             seed = np.random.SeedSequence(bench.seed, spawn_key=(set_index, repeat))

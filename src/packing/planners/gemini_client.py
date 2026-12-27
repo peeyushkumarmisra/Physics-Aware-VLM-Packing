@@ -23,6 +23,9 @@ from packing.schema import _block
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
 API_REVISION = "2026-05-20"
 KEY_NAME = "GEMINI_API_KEY"
+PICTURE_NOTE = (
+    "\nThe picture shows the items on the staging table. x grows to the right, y away from you.\n"
+)
 ANSWER_SCHEMA = {
     "type": "object",
     "properties": {
@@ -88,11 +91,13 @@ def build_body(prompt: str, image_png: bytes | None, model: str) -> dict:
     Input:      prompt text. image_png of the staging area or None. model id.
     Output:     dict ready for json.dumps.
     Complexity: O(image size) time and memory.
-    Hazards:    store is false, so Google keeps no copy for later retrieval. On the free tier
+    Hazards:    PICTURE_NOTE describes the camera of benchmark/staging_image.py; change both.
+                store is false, so Google keeps no copy for later retrieval. On the free tier
                 Google may still use the content to improve its products.
     """
     parts = [{"type": "text", "text": prompt}]
     if image_png is not None:
+        parts[0]["text"] += PICTURE_NOTE
         data = base64.b64encode(image_png).decode("ascii")
         parts.append({"type": "image", "data": data, "mime_type": "image/png"})
     return {

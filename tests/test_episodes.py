@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from packing.benchmark import episodes
 from packing.benchmark.episodes import draw_item_sets, load_benchmark_params, make_episodes
 from packing.schema import load_params
 
@@ -20,11 +19,6 @@ PARAMS_PATH = Path(__file__).parents[1] / "params.yaml"
 PARAMS = load_params(PARAMS_PATH)
 BENCH = load_benchmark_params(PARAMS_PATH)
 TOLERANCE = 1e-9
-
-
-@pytest.fixture(autouse=True)
-def perfect_observe(monkeypatch):
-    monkeypatch.setattr(episodes, "observe", lambda staged, *_: tuple(staged))
 
 
 def radius(staged):

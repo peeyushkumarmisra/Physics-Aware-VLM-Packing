@@ -10,13 +10,12 @@ Note:  The only script that needs the API key and internet. Answers that are alr
 
 from pathlib import Path
 
-from packing.planners.gemini import GeminiPlanner
-
 from packing.benchmark.closed_loop import pack_order
 from packing.benchmark.episodes import load_benchmark_params, make_episodes
 from packing.benchmark.staging_image import render_staging
 from packing.judge import PhysicsJudge
 from packing.planners.base import PlannerError
+from packing.planners.gemini import GeminiPlanner
 from packing.planners.gemini_client import GeminiClient, load_gemini_params, read_api_key
 from packing.schema import load_params
 
@@ -39,8 +38,9 @@ def main() -> None:
     bench = load_benchmark_params(PARAMS_PATH)
     judge = PhysicsJudge(params)
     try:
-        client = GeminiClient(load_gemini_params(PARAMS_PATH), read_api_key(ROOT / ".env"))
-        planner = GeminiPlanner(PLAN_DIR, client)
+        gemini = load_gemini_params(PARAMS_PATH)
+        client = GeminiClient(gemini, read_api_key(ROOT / ".env"))
+        planner = GeminiPlanner(PLAN_DIR, client, gemini.model)
         for episode in make_episodes(params, bench)[:: bench.repeats]:
             image = render_staging(episode.staged, params.staging_area)
             result = pack_order(

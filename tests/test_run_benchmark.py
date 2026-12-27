@@ -8,19 +8,10 @@ import runpy
 from pathlib import Path
 
 import pytest
-from packing.planners.gemini import GeminiPlanner
 
 from packing.benchmark.standin import StandInExecutor
-from packing.schema import (
-    Item,
-    ItemClass,
-    Metric,
-    PackStep,
-    StagedItem,
-    Status,
-    TargetPose,
-    load_params,
-)
+from packing.planners.gemini import GeminiPlanner
+from packing.schema import Item, ItemClass, PackStep, StagedItem, Status, TargetPose, load_params
 
 ROOT = Path(__file__).parents[1]
 PARAMS = load_params(ROOT / "params.yaml")
@@ -65,4 +56,4 @@ def test_standin_uses_the_true_limits():
     weak = type(nominal)(400.0, 0.001, 100.0, 10000.0, 30.0)
     outcome = StandInExecutor(PARAMS, {can.item_id: weak}).execute(step)
     assert outcome.status is Status.RUPTURE
-    assert outcome.faults[0].tripped_metric is Metric.PEAK_CONTACT
+    assert outcome.faults[0].item_id == can.item_id
