@@ -26,7 +26,7 @@ Separate high-level semantic planning (two-phase Scan & Wait via cached/live Gem
 - [x] V1: Pure-Python `PhysicsJudge`, schema, 3D slot placer, planner interfaces, `VETO` cascade, unit tests
 - [x] V2: MuJoCo scene, contact-solver sweep, 6D wrench sensor adapter, scripted 3-finger grasp baseline (+ optional timeboxed RL)
 - [x] V3: Polybag proxy XML, rigid neck handle, active compliant lift
-- [ ] V4: Staging-only occlusion enforcement, instant emergency halt, forced-failure fault-isolation suite
+- [x] V4: Staging-only occlusion enforcement, instant emergency halt, forced-failure fault-isolation suite
 - [ ] V5: Cached Gemini JSON plans, fixed-seed randomized 5-item benchmark scoreboard and summary plot
 
 ## Tech stack
@@ -63,6 +63,14 @@ PYTHONPATH=src python3 scripts/run_lift.py --squeeze 3                  # forced
 PYTHONPATH=src python3 scripts/run_lift.py --arm --viewer               # the arm lifts the bag
 PYTHONPATH=src python3 scripts/run_packing.py --planner binary --view   # pack one order, then lift it
 ```
+
+Version 4, the emergency halt and the forced failures:
+
+```bash
+PYTHONPATH=src python3 scripts/run_forced_failures.py --seed 0          # break items on purpose: is the right one blamed?
+```
+
+After a rupture, `run_packing.py` writes what broke, when and by how much to `runs/halt_report.json`.
 
 The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
 
