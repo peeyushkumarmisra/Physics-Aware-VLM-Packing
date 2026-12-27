@@ -83,8 +83,8 @@ ISOLATED = (
     Failure("outside the bag", ItemClass.ONION, Action.ESCAPE, Metric.OUT_OF_BOUNDS),
 )
 REALISTIC = (
-    Failure("can rests on lying egg", ItemClass.LOOSE_EGG, Action.REST, lying=True),
-    Failure("can rests on upright egg", ItemClass.LOOSE_EGG, Action.REST),
+    Failure("can set down on lying egg", ItemClass.LOOSE_EGG, Action.REST, lying=True),
+    Failure("can set down on upright egg", ItemClass.LOOSE_EGG, Action.REST),
     Failure("can falls on egg", ItemClass.LOOSE_EGG, Action.FALL, lying=True),
     Failure("high-speed egg drop", ItemClass.LOOSE_EGG, Action.THROW_DOWN),
 )

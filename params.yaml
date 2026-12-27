@@ -112,8 +112,9 @@ tunable: # :ST:
         fall_gap_m: 0.05 # :SP:
         roll_speed_m_per_s: 1.0 # :SP:
         # bag pinch during the lift: torque on every panel hinge. The panels close at the slow
-        # speed of lift_rig, and push up to this hard once they meet an item
-        pinch_torque_N_m: 8.0 # :SP:
+        # speed of lift_rig, and push up to this hard once they meet an item. 8 N m jolted the whole
+        # bag, so items counted as thrown around instead of squeezed
+        pinch_torque_N_m: 3.0 # :SP:
         # must not break: class, then x, y, z of the centre in the bag frame, m
         bystanders: # :SP:
             - [onion, -0.063, -0.043, 0.036] # :SP:

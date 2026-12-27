@@ -84,6 +84,8 @@ def test_pinched_lift_halts_and_stays_put():
     result = rig.lift(LIFT, BENCH.pinch_torque_N_m)
     report = halt.report()
     assert report["halted"] and report["phase"] == Phase.LIFT and report["faults"]
+    # broken by the squeeze itself, not because the bag was jolted
+    assert Metric.OUT_OF_BOUNDS not in {f["tripped_metric"] for f in report["faults"]}
     assert result.phase is LiftPhase.HALTED
     assert not result.outcome.completed
     assert len(stops) == 1
