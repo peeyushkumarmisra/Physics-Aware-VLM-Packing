@@ -1,0 +1,27 @@
+{
+    "schema_version": 1,
+    "origin": "handwritten",
+    "request": {
+        "items": {
+            "coke_can_01": "coke_can",
+            "onion_01": "onion",
+            "tomato_01": "tomato",
+            "toilet_paper_01": "toilet_paper",
+            "loose_egg_01": "loose_egg"
+        },
+        "bag_size_m": [
+            0.2,
+            0.16,
+            0.3
+        ],
+        "vetoes": []
+    },
+    "order": [
+        "coke_can_01",
+        "onion_01",
+        "toilet_paper_01",
+        "tomato_01",
+        "loose_egg_01"
+    ],
+    "rationale": "Written by hand, not by Gemini. The can and the onion are heavy and tolerate load, so they go in first. The paper roll follows as a flat, light base. The tomato and then the egg go last, so that little or nothing rests on them."
+}

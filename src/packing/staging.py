@@ -6,6 +6,7 @@ Shell: none
 """
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 
 import numpy as np
 
@@ -26,5 +27,16 @@ def observe(
     Complexity: O(n) time, O(n) memory.
     Hazards:    A swapped label also swaps the profile the planner and evaluate_plan() see.
                 Keep the true items for the simulator and for step_monitor().
+                Every item uses the same draws, swapped or not, so changing label_noise_prob
+                leaves the pose noise of a seed as it was. Needs two or more profiles.
     """
-    raise NotImplementedError
+    seen = []
+    for true in staged:
+        position = rng.normal(true.position_m, params.position_jitter_std_m)
+        yaw = rng.normal(true.yaw_rad, params.yaw_jitter_std_rad)
+        swapped = rng.random() < params.label_noise_prob
+        others = sorted(profiles.keys() - {true.item.profile.cls})
+        other = profiles[others[rng.integers(len(others))]]
+        item = replace(true.item, profile=other) if swapped else true.item
+        seen.append(StagedItem(item, tuple(position.tolist()), yaw))
+    return tuple(seen)
