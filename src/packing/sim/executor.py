@@ -45,6 +45,7 @@ class GraspRun:
         self._substeps = round(sim.grasp.control_dt_s / sim.solver.timestep_s)
         self.status = Status.OK
         self.warned: set[str] = set()
+        self.first_warning = ""
         self.faults: list[FaultReport] = []
         self.last_action = np.zeros(ACT_DIM, dtype=np.float32)
         self.sensed = robot.sense()
@@ -81,6 +82,10 @@ class GraspRun:
             for item_id, state in result.states.items():
                 if state.status is Status.WARNING:
                     self.warned.add(item_id)
+                    self.first_warning = self.first_warning or (
+                        f"{item_id} {state.tripped_metric} from {state.contact_source} "
+                        f"in {self.script.phase}"
+                    )
             if result.status is Status.RUPTURE:
                 self.status = Status.RUPTURE
                 self.robot.halt()
@@ -120,6 +125,25 @@ class GraspRun:
             self._tick(action, max_speed, max_grip_change)
         while not self.finished and self.script.phase not in CONTACT_PHASES:
             self._tick(np.zeros(ACT_DIM), 0.0, 0.0)
+
+    def story(self) -> str:
+        """
+        Purpose:    Says in one line what went wrong, for people who tune the grasp.
+        Input:      None.
+        Output:     First warning, faults and the reason for giving up; empty if all went well.
+        Complexity: O(faults) time and memory.
+        Hazards:    Not for decisions; use outcome().
+        """
+        parts = [f"warning: {self.first_warning}"] if self.first_warning else []
+        for f in self.faults:
+            size = "" if f.value is None else f" {f.value:.1f} of {f.limit:.1f}"
+            parts.append(
+                f"broke: {f.item_id} {f.tripped_metric}{size} from {f.contact_source} "
+                f"in {self.script.phase}"
+            )
+        if self.script.failure:
+            parts.append(self.script.failure)
+        return "; ".join(parts)
 
     def settle(self, seconds: float) -> None:
         """

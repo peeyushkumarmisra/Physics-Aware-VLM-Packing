@@ -231,6 +231,13 @@ class GraspEnv:
         assert truth.shape == (PRIVILEGED_DIM,), "size mismatch"
         return obs, np.concatenate([obs, truth])
 
+    def story(self) -> str:
+        """What went wrong in the running episode, and the slot height, for the evaluation."""
+        z = self._run.step.target.z - self.item.profile.half_extents_m[2]
+        return (
+            f"slot {1000 * z:.0f} mm up, {len(self._limits) - 1} neighbours; {self._run.story()}"
+        )
+
     def _place_error(self) -> tuple[float, bool]:
         """Distance of the item from its slot in m, and whether it lies still."""
         frame, item_id = self._run.world.frame, self.item.item_id

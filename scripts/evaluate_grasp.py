@@ -76,14 +76,17 @@ def _start_worker(policy_path: Path | None) -> None:
         _act = load_policy(policy_path, POLICY_TASK)
 
 
-def _play(seed: int) -> tuple[str, dict]:
-    """One episode: item class and info dict. The same seed gives the same episode."""
+def _play(seed: int) -> tuple[str, dict, str]:
+    """One episode: item class, info dict and what went wrong. A seed always repeats exactly."""
     obs, _ = _env.reset(seed)
     while True:
         step = _env.step(_act(obs))
         obs = step.obs
         if step.terminated or step.truncated:
-            return _env.item.profile.cls.value, dict(step.info)
+            story = (
+                f"seed {seed}, {_env.story()}, off by {1000 * step.info['place_error_m']:.0f} mm"
+            )
+            return _env.item.profile.cls.value, dict(step.info), story
 
 
 def evaluate(policy_path: Path | None, episodes: int, workers: int) -> dict[str, list[dict]]:
@@ -100,10 +103,12 @@ def evaluate(policy_path: Path | None, episodes: int, workers: int) -> dict[str,
     results, start = defaultdict(list), time.monotonic()
     context = multiprocessing.get_context("spawn")
     with context.Pool(min(workers, episodes), _start_worker, (policy_path,)) as pool:
-        for done, (cls, info) in enumerate(pool.imap_unordered(_play, range(episodes)), 1):
+        for done, (cls, info, story) in enumerate(pool.imap_unordered(_play, range(episodes)), 1):
             results[cls].append(info)
             end = next((k for k in ("success", "rupture", "missed") if info[k]), "unknown")
             print(f"{done}/{episodes}  {time.monotonic() - start:.0f} s  {cls}: {end}", flush=True)
+            if not info["success"]:
+                print(f"    {story}", flush=True)
     return results
 
 

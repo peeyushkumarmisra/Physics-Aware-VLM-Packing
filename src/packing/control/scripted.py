@@ -85,6 +85,8 @@ class ScriptedGrasp:
         self.goal, self._p, self._gripper = goal, grasp, gripper
         self.phase = Phase.TO_PICK
         self.completed = False
+        # why the pick was given up; empty if it was not
+        self.failure = ""
         self.phase_time_s = 0.0
         self.grip_N = goal.grip_N
         self._open_radius = min(goal.item_radius_m + grasp.open_margin_m, gripper.max_radius_m)
@@ -109,14 +111,19 @@ class ScriptedGrasp:
         self.phase, self.phase_time_s = phase, 0.0
         self._speed, self._held_s = 0.0, 0.0
 
-    def _give_up(self, sensed: Sensed) -> None:
+    def _give_up(self, sensed: Sensed, reason: str) -> None:
         """
         Purpose:    Ends the pick without success: opens the hand and leaves upwards.
-        Input:      sensed.
+        Input:      sensed. reason in a few words, for the report.
         Output:     None. completed stays False.
         Complexity: O(1) time and memory.
         Hazards:    The item may lie anywhere now, so the episode should not go on.
         """
+        self.failure = (
+            f"{reason} in {self.phase} after {self.phase_time_s:.1f} s, fingers at "
+            f"{1000 * sensed.finger_radius_m.mean():.0f} mm with "
+            f"{sensed.finger_force_N.mean():.2f} of {self.grip_N:.2f} N"
+        )
         self._radius = min(
             float(sensed.finger_radius_m.mean()) + self._p.release_margin_m,
             self._gripper.max_radius_m,
@@ -178,9 +185,9 @@ class ScriptedGrasp:
         self.phase_time_s += p.control_dt_s
         mean_force = float(sensed.finger_force_N.mean())
         if self.phase_time_s > p.phase_timeout_s and self.phase not in (Phase.RETREAT, Phase.DONE):
-            self._give_up(sensed)
+            self._give_up(sensed, "timeout")
         if self.phase in CARRYING and mean_force < p.lost_ratio * self.grip_N:
-            self._give_up(sensed)
+            self._give_up(sensed, "lost the item")
         holding = self.phase in (Phase.CLOSE, *CARRYING)
         if warned and holding:
             # one step back only, so the grip never falls below what carries the item
@@ -210,7 +217,7 @@ class ScriptedGrasp:
                 velocity = self._give_way(sensed, self._pick)
                 empty = self._gripper.min_radius_m + p.position_tolerance_m
                 if sensed.finger_radius_m.mean() <= empty:
-                    self._give_up(sensed)
+                    self._give_up(sensed, "closed on nothing")
                 elif self._waited(mean_force >= p.held_ratio * self.grip_N, p.hold_s):
                     self._enter(Phase.LIFT)
             case Phase.LIFT:
