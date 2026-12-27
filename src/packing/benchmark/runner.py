@@ -60,12 +60,12 @@ def make_sim(
                 policy, trained grasp policy or None for the scripted grasp.
     Output:     Executor of packing.sim.executor.
     Complexity: Builds one MuJoCo scene.
-    Hazards:    ImportError until V2 is merged; the late import keeps the stand-in run and the
+    Hazards:    A policy needs PyTorch in the image. The late import keeps the stand-in run and the
                 other tests free of MuJoCo.
     """
     from packing.sim.executor import make_executor
 
-    return make_executor(params, episode.staged, judge, policy)
+    return make_executor(params, episode.staged, judge, policy, visuals=False)
 
 
 def plans_recorded(
