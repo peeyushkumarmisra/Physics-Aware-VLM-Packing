@@ -34,6 +34,60 @@ tunable: # :ST:
         source: estimate # :SP:
         # true limits per episode lie within nominal * (1 +/- spread)
         limit_spread: 0.15 # :SP:
+    # motion of the arm and the scripted grasp
+    grasp: # :SP:
+        source: estimate # :SP:
+        control_dt_s: 0.004 # :SP:
+        free_speed_m_per_s: 0.40 # :SP:
+        # inside the bag and above staged items
+        near_speed_m_per_s: 0.12 # :SP:
+        accel_m_per_s2: 0.8 # :SP:
+        contact_accel_m_per_s2: 0.25 # :SP:
+        yaw_speed_rad_per_s: 1.5 # :SP:
+        # inverse kinematics: pull towards the target, damping near singular poses
+        ik_gain_per_s: 10.0 # :SP:
+        ik_damping: 0.02 # :SP:
+        position_tolerance_m: 0.002 # :SP:
+        # pad height above the table on the way to an item, and on the way over the bag
+        hover_height_m: 0.22 # :SP:
+        travel_height_m: 0.45 # :SP:
+        # y of the point in front of the bag where the arm changes between the two heights
+        gate_y_m: -0.28 # :SP:
+        # final slow approach starts this far above the target
+        approach_height_m: 0.03 # :SP:
+        # search for the floor this far below the planned height
+        overtravel_m: 0.006 # :SP:
+        # extra opening around an item: before the grasp, and when letting go
+        open_margin_m: 0.018 # :SP:
+        release_margin_m: 0.005 # :SP:
+        finger_speed_m_per_s: 0.03 # :SP:
+        # grip = safety * weight / (friction * fingers), at least the minimum
+        grip_safety: 3.0 # :SP:
+        min_grip_N: 0.5 # :SP:
+        # share of the soft limit that the grip may use
+        max_grip_share: 0.8 # :SP:
+        # admittance: finger speed per N of grip error, hand speed per N of sideways push
+        grip_damping_N_s_per_m: 50.0 # :SP:
+        lateral_damping_N_s_per_m: 10.0 # :SP:
+        lateral_speed_m_per_s: 0.05 # :SP:
+        max_lateral_offset_m: 0.015 # :SP:
+        # share of the wanted grip that counts as holding, and as having lost the item
+        held_ratio: 0.8 # :SP:
+        lost_ratio: 0.3 # :SP:
+        # change of the wrist force that means touchdown
+        touch_force_N: 1.0 # :SP:
+        force_filter_s: 0.02 # :SP:
+        # reaction to a WARNING
+        yield_speed_ratio: 0.4 # :SP:
+        yield_grip_ratio: 0.7 # :SP:
+        hold_s: 0.15 # :SP:
+        settle_s: 0.3 # :SP:
+        # longest time in one phase before the pick is given up
+        phase_timeout_s: 20.0 # :SP:
+        # gripper angles tried per 120 degrees when looking for room between neighbours
+        yaw_steps: 24 # :SP:
+        # a gap this wide beside every finger is good enough
+        enough_gap_m: 0.004 # :SP:
     # reinforcement learning of the grasp policy
     rl: # :SP:
         ppo: # :SP:
@@ -64,6 +118,29 @@ tunable: # :ST:
             # seeds below this are kept for evaluation
             first_train_seed: 1000000 # :SP:
             network_seed: 0 # :SP:
+        # the policy corrects the scripted grasp; an action of 0 leaves it unchanged
+        grasp_env: # :SP:
+            source: estimate # :SP:
+            policy_dt_s: 0.04 # :SP:
+            max_correction_m_per_s: 0.02 # :SP:
+            max_grip_change: 0.4 # :SP:
+            # items already in the bag at the start: 0 up to this many
+            max_neighbors: 3 # :SP:
+            max_steps: 400 # :SP:
+            # success needs the item this close to its slot, and this slow
+            place_tolerance_m: 0.02 # :SP:
+            rest_speed_m_per_s: 0.05 # :SP:
+            reward_grasp: 1.0 # :SP:
+            reward_success: 5.0 # :SP:
+            # halves the accuracy bonus at about this error
+            accuracy_scale_m: 0.01 # :SP:
+            reward_accuracy: 1.0 # :SP:
+            penalty_rupture: 5.0 # :SP:
+            penalty_failure: 3.0 # :SP:
+            penalty_step: 0.01 # :SP:
+            penalty_load: 0.1 # :SP:
+            penalty_warning: 0.05 # :SP:
+            penalty_action: 0.01 # :SP:
 # do not touch: physical constants, link lengths, sensor specs
 fixed: # :ST:
     # --- Project additions ---
@@ -72,6 +149,58 @@ fixed: # :ST:
     bag: # :SP:
         source: estimate # :SP:
         size_m: [0.20, 0.16, 0.30] # :SP:
+    # physics settings; scripts/sweep_solver.py shows how good they are
+    solver: # :SP:
+        source: estimate # :SP:
+        timestep_s: 0.001 # :SP:
+        # friction stiffness relative to normal stiffness; high values stop slow slip in a grasp
+        impratio: 10.0 # :SP:
+        # 0.5 makes the touchdown spike about v * sqrt(k * m), the estimate PhysicsJudge uses
+        contact_damping_ratio: 0.5 # :SP:
+        solimp: [0.9, 0.95, 0.001, 0.5, 2.0] # :SP:
+        # 6 = sliding, spinning and rolling friction
+        condim: 6 # :SP:
+        # sliding, spinning (m), rolling (m)
+        item_friction: [0.5, 0.005, 0.002] # :SP:
+    workcell: # :SP:
+        source: estimate # :SP:
+        # table top is z = 0
+        table_center_m: [0.35, -0.10, -0.02] # :SP:
+        table_half_extents_m: [0.60, 0.55, 0.02] # :SP:
+        arm_base_m: [0.40, 0.15, 0.20] # :SP:
+        pedestal_radius_m: 0.08 # :SP:
+        # rigid test box around the bag volume, used until the V3 polybag takes its place
+        box_wall_m: 0.005 # :SP:
+        # ring that keeps a staged egg upright
+        egg_cup_height_m: 0.012 # :SP:
+        egg_cup_gap_m: 0.0015 # :SP:
+        egg_cup_wall_m: 0.004 # :SP:
+        egg_cup_sides: 8 # :SP:
+    # three fingers at 120 degrees, sliding in and out along a radius. Finger position = pad radius
+    gripper: # :SP:
+        source: estimate # :SP:
+        fingers: 3 # :SP:
+        # flange to the middle of the pads; long, so the wrist stays above the bag
+        reach_m: 0.30 # :SP:
+        finger_length_m: 0.075 # :SP:
+        finger_half_width_m: 0.006 # :SP:
+        finger_thickness_m: 0.006 # :SP:
+        pad_thickness_m: 0.003 # :SP:
+        pad_half_height_m: 0.010 # :SP:
+        min_radius_m: 0.012 # :SP:
+        max_radius_m: 0.075 # :SP:
+        stem_radius_m: 0.025 # :SP:
+        palm_radius_m: 0.035 # :SP:
+        palm_half_height_m: 0.008 # :SP:
+        stem_mass_kg: 0.40 # :SP:
+        palm_mass_kg: 0.20 # :SP:
+        finger_mass_kg: 0.05 # :SP:
+        finger_gain_N_per_m: 400.0 # :SP:
+        finger_max_force_N: 20.0 # :SP:
+        # soft silicone tip: high friction and slow, damped contact
+        pad_friction: [1.0, 0.01, 0.002] # :SP:
+        pad_solref: [0.01, 1.0] # :SP:
+        pad_solimp: [0.9, 0.95, 0.001, 0.5, 2.0] # :SP:
     # staging area. World frame; centre is on the table surface
     staging_area: # :SP:
         source: estimate # :SP:
@@ -91,7 +220,8 @@ fixed: # :ST:
             soft_ratio: 0.75 # :SP:
             soft_ratio_overrides: {} # :SP:
             nominal_limits: # :SP:
-                max_total_normal_force_N: 12.0 # :SP:
+                # above the axial limit, because axial force also counts as total force
+                max_total_normal_force_N: 30.0 # :SP:
                 max_axial_normal_force_N: 25.0 # :SP:
                 max_lateral_normal_force_N: 8.0 # :SP:
                 max_peak_contact_force_N: 5.0 # :SP:

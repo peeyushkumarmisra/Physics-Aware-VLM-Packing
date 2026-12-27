@@ -1,0 +1,288 @@
+"""
+executor.py
+What:  Phase 2: carries out approved pick-and-place steps in MuJoCo and watches every force.
+       The same loop runs the script, the learned policy and the training.
+Core:  none
+Shell: GraspRun, GraspExecutor, make_executor
+"""
+
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+from packing.control.geometry import Neighbor, best_yaw, grip_force
+from packing.control.observation import ACT_DIM, grasp_observation
+from packing.control.robot import Robot
+from packing.control.scripted import CONTACT_PHASES, GraspGoal, Phase, ScriptedGrasp, corrected
+from packing.judge import PhysicsJudge
+from packing.schema import (
+    FaultReport,
+    PackStep,
+    Params,
+    PlacedItem,
+    StagedItem,
+    Status,
+    StepOutcome,
+)
+from packing.sim.params import DEFAULT_PARAMS_PATH, SimParams, load_sim_params
+from packing.sim.scene import Scene, build_scene
+from packing.sim.world import World
+
+POLICY_TASK = "grasp"
+GraspPolicy = Callable[[np.ndarray], np.ndarray]
+
+
+class GraspRun:
+    """One pick and place in progress. advance() moves it forward by one policy step."""
+
+    def __init__(
+        self, world: World, robot: Robot, script: ScriptedGrasp, step: PackStep, sim: SimParams
+    ) -> None:
+        self.world, self.robot, self.script, self.step = world, robot, script, step
+        self._sim = sim
+        self._substeps = round(sim.grasp.control_dt_s / sim.solver.timestep_s)
+        self.status = Status.OK
+        self.warned: set[str] = set()
+        self.faults: list[FaultReport] = []
+        self.last_action = np.zeros(ACT_DIM, dtype=np.float32)
+        self.sensed = robot.sense()
+        self._warned_now = False
+        self._start_s = world.data.time
+
+    @property
+    def finished(self) -> bool:
+        return self.status is Status.RUPTURE or self.script.phase is Phase.DONE
+
+    def observation(self) -> np.ndarray:
+        """
+        Purpose:    Policy input at this moment.
+        Input:      None.
+        Output:     (n,) float32, see grasp_observation().
+        Complexity: O(1) time and memory.
+        Hazards:    The profile is the observed one, so a wrong label also misleads the policy.
+        """
+        profile = self.step.item.profile
+        return grasp_observation(self.sensed, self.script, profile, self.last_action)
+
+    def _physics(self) -> None:
+        """
+        Purpose:    Runs the physics steps of one control step and collects every verdict.
+        Input:      None.
+        Output:     None. Updates status, warned and faults.
+        Complexity: O(substeps) physics steps.
+        Hazards:    Stops at once on RUPTURE, so the arm is halted within one physics step.
+        """
+        self._warned_now = False
+        for _ in range(self._substeps):
+            result = self.world.step()
+            self.faults += result.faults
+            for item_id, state in result.states.items():
+                if state.status is Status.WARNING:
+                    self.warned.add(item_id)
+            if result.status is Status.RUPTURE:
+                self.status = Status.RUPTURE
+                self.robot.halt()
+                return
+            if result.status is Status.WARNING:
+                self._warned_now, self.status = True, Status.WARNING
+
+    def _tick(self, action: np.ndarray, max_speed: float, max_grip_change: float) -> None:
+        """One control step: sense, decide, correct, move, then run the physics."""
+        self.sensed = self.robot.sense()
+        command = self.script.command(self.sensed, self._warned_now)
+        if self.script.phase in CONTACT_PHASES:
+            command = corrected(command, action, max_speed, max_grip_change)
+        self.robot.apply(command, self.sensed)
+        self._physics()
+
+    def advance(
+        self,
+        action: np.ndarray,
+        seconds: float,
+        max_speed: float = 0.0,
+        max_grip_change: float = 0.0,
+    ) -> None:
+        """
+        Purpose:    One policy step. Free motion between contacts is skipped over, because the
+                    policy has nothing to decide there.
+        Input:      action (4,) in [-1, 1]. seconds it stays active. max_speed in m/s and
+                    max_grip_change, both at action 1; zero means the script alone.
+        Output:     None. Read finished, status, warned and faults.
+        Complexity: O(simulated time) physics steps.
+        Hazards:    Does nothing after the run finished.
+        """
+        self.last_action = np.asarray(action, dtype=np.float32)
+        for _ in range(max(1, round(seconds / self._sim.grasp.control_dt_s))):
+            if self.finished:
+                return
+            self._tick(action, max_speed, max_grip_change)
+        while not self.finished and self.script.phase not in CONTACT_PHASES:
+            self._tick(np.zeros(ACT_DIM), 0.0, 0.0)
+
+    def settle(self, seconds: float) -> None:
+        """
+        Purpose:    Lets the arm lose its speed after a halt, still under supervision.
+        Input:      seconds.
+        Output:     None. More faults may be added.
+        Complexity: O(simulated time) physics steps.
+        Hazards:    None.
+        """
+        for _ in range(round(seconds / self._sim.grasp.control_dt_s)):
+            self._physics()
+
+    def outcome(self) -> StepOutcome:
+        """
+        Purpose:    Report to run_episode().
+        Input:      None.
+        Output:     StepOutcome. completed is False after a rupture, a missed grasp or a drop.
+        Complexity: O(warned items) time and memory.
+        Hazards:    Call it after the run finished.
+        """
+        return StepOutcome(
+            status=self.status,
+            duration_s=self.world.data.time - self._start_s,
+            warned_item_ids=frozenset(self.warned),
+            faults=tuple(self.faults),
+            completed=self.script.completed and self.status is not Status.RUPTURE,
+        )
+
+
+class GraspExecutor:
+    """Executor of the orchestrator for one episode. V3 adds lift()."""
+
+    def __init__(
+        self,
+        params: Params,
+        sim: SimParams,
+        scene: Scene,
+        judge: PhysicsJudge,
+        policy: GraspPolicy | None = None,
+        policy_dt_s: float | None = None,
+        max_speed: float = 0.0,
+        max_grip_change: float = 0.0,
+        packed: Sequence[PlacedItem] = (),
+    ) -> None:
+        """
+        Purpose:    Starts the simulation with the arm waiting between staging area and bag.
+        Input:      params, sim, scene. judge with start_episode() already called. policy that
+                    maps an observation to an action; None runs the script alone. policy_dt_s,
+                    max_speed, max_grip_change must equal the training values. packed, items that
+                    are in the bag from the start.
+        Output:     None.
+        Complexity: As Robot.reset().
+        Hazards:    ValueError if the start pose is out of reach.
+        """
+        self._params, self._sim, self._policy = params, sim, policy
+        self._policy_dt_s = policy_dt_s or sim.grasp.control_dt_s
+        self._max_speed, self._max_grip_change = max_speed, max_grip_change
+        self.world = World(scene, judge)
+        self.robot = Robot(self.world.model, self.world.data, sim)
+        self.robot.reset(
+            (params.staging_area.center_m[0], sim.grasp.gate_y_m, sim.grasp.travel_height_m)
+        )
+        self._placed = list(packed)
+
+    def start(self, step: PackStep) -> GraspRun:
+        """
+        Purpose:    Turns an approved step into a goal in the world frame.
+        Input:      step from run_episode().
+        Output:     GraspRun, not yet moving.
+        Complexity: As best_yaw().
+        Hazards:    Uses planned slots of earlier items, never their real poses in the bag.
+        """
+        sim, profile = self._sim, step.item.profile
+        radius, _, half_height = profile.half_extents_m
+        target = step.target
+        finger_bottom = target.z - sim.gripper.pad_half_height_m
+        neighbors = [
+            Neighbor(p.pose.x, p.pose.y, p.item.profile.half_extents_m[0])
+            for p in self._placed
+            if p.pose.z + p.item.profile.half_extents_m[2] > finger_bottom
+        ]
+        yaw, _ = best_yaw(
+            target.x,
+            target.y,
+            radius + sim.grasp.release_margin_m,
+            self._params.bag_size_m,
+            neighbors,
+            sim.gripper,
+            sim.grasp,
+            self.robot.yaw_rad,
+        )
+        bag = self.world.frame.bag_pose
+        place = np.array(bag.position_m) + bag.rotation @ np.array([target.x, target.y, target.z])
+        # items stand on the table, so the height comes from the data sheet, not the noisy camera
+        pick_z = self._params.staging_area.center_m[2] + half_height
+        goal = GraspGoal(
+            pick_m=(step.pick.position_m[0], step.pick.position_m[1], pick_z),
+            place_m=tuple(place.tolist()),
+            place_yaw_rad=yaw,
+            item_radius_m=radius,
+            grip_N=grip_force(profile, sim.gripper, sim.grasp, self._params.gravity_m_per_s2),
+            approach_speed_m_per_s=step.approach_speed_m_per_s,
+        )
+        script = ScriptedGrasp(goal, sim.grasp, sim.gripper)
+        return GraspRun(self.world, self.robot, script, step, sim)
+
+    def execute(self, step: PackStep) -> StepOutcome:
+        """
+        Purpose:    Executor of the orchestrator: one item from the staging area into the bag.
+        Input:      step, an approved PackStep.
+        Output:     StepOutcome. On RUPTURE the arm has already stopped.
+        Complexity: O(simulated time) physics steps.
+        Hazards:    RuntimeError if the solver blows up. Never calls a planner.
+        """
+        run = self.start(step)
+        while not run.finished:
+            action = np.zeros(ACT_DIM)
+            if self._policy is not None and run.script.phase in CONTACT_PHASES:
+                action = self._policy(run.observation())
+            run.advance(action, self._policy_dt_s, self._max_speed, self._max_grip_change)
+        if run.status is Status.RUPTURE:
+            run.settle(self._sim.grasp.settle_s)
+        outcome = run.outcome()
+        if outcome.completed:
+            self._placed.append(PlacedItem(step.item, step.target))
+        return outcome
+
+
+def make_executor(
+    params: Params,
+    staged: Sequence[StagedItem],
+    judge: PhysicsJudge,
+    policy_path: Path | None = None,
+    params_path: str | Path = DEFAULT_PARAMS_PATH,
+    add_bag: Callable[[mujoco.MjSpec], None] | None = None,
+    visuals: bool = True,
+) -> GraspExecutor:
+    """
+    Purpose:    Entry point of demo and benchmark: one call gives a ready simulation.
+    Input:      params. staged, TRUE item poses. judge with start_episode() already called.
+                policy_path, best.pt of a trained policy; None means the scripted grasp.
+                params_path, source of the simulation settings. add_bag, V3's polybag.
+                visuals, False leaves out the arm meshes.
+    Output:     GraspExecutor for one episode.
+    Complexity: O(items) time, plus loading the arm.
+    Hazards:    The policy needs PyTorch, the script does not.
+    """
+    sim = load_sim_params(params_path)
+    scene = build_scene(params, sim, staged, add_bag=add_bag, visuals=visuals)
+    if policy_path is None:
+        return GraspExecutor(params, sim, scene, judge)
+    # imported here, so a scripted run works without PyTorch
+    from packing.rl.grasp_params import load_grasp_env_params
+    from packing.rl.policy import load_policy
+
+    settings = load_grasp_env_params(params_path)
+    return GraspExecutor(
+        params,
+        sim,
+        scene,
+        judge,
+        policy=load_policy(policy_path, POLICY_TASK),
+        policy_dt_s=settings.policy_dt_s,
+        max_speed=settings.max_correction_m_per_s,
+        max_grip_change=settings.max_grip_change,
+    )
