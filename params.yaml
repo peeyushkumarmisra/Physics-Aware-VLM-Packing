@@ -1,9 +1,130 @@
 # params.yaml: every number the code uses. Code reads names from here, never raw numbers.
+# Each block has source: "estimate" (our guess, to calibrate in V2) or "literature".
 # --- Baseline ---
 # safe to change: gains, thresholds, rates
-tunable: {} # :ST:
+tunable: # :ST:
+    # --- Project additions ---
+    monitor: # :SP:
+        source: estimate # :SP:
+        # sliding window for force, shear and force rate (spec: 10 to 20 ms)
+        window_s: 0.015 # :SP:
+        # horizontal speed of an item nobody holds, above which it counts as rolling away
+        rolling_speed_m_per_s: 0.3 # :SP:
+    planning: # :SP:
+        source: estimate # :SP:
+        # normal approach speed first, then the two slower tiers used after a VETO
+        approach_speeds_m_per_s: [0.10, 0.05, 0.025] # :SP:
+        # part of an item's footprint that must rest on the floor or on other items
+        min_support_ratio: 0.6 # :SP:
+        # heightmap cell of the slot placer
+        grid_cell_m: 0.01 # :SP:
+        # free gap kept between neighbours and to the bag walls
+        clearance_m: 0.002 # :SP:
+        yaw_candidates_rad: [0.0, 1.5707963] # :SP:
+        # most slots tried for one item before it is deferred
+        max_slots: 20 # :SP:
+    staging: # :SP:
+        source: estimate # :SP:
+        # Gaussian position noise per axis (spec: 3 to 5 mm)
+        position_jitter_std_m: 0.004 # :SP:
+        yaw_jitter_std_rad: 0.0 # :SP:
+        # chance that perception reports a wrong class
+        label_noise_prob: 0.0 # :SP:
+    sampling: # :SP:
+        source: estimate # :SP:
+        # true limits per episode lie within nominal * (1 +/- spread)
+        limit_spread: 0.15 # :SP:
 # do not touch: physical constants, link lengths, sensor specs
-fixed: {} # :ST:
-# --- Project additions ---
-# Item thresholds and solver parameters (tagged source: "estimate" | "literature") are added
-# starting in V1 (pure-Python core) and calibrated in the V2 MuJoCo solver sweep.
+fixed: # :ST:
+    # --- Project additions ---
+    gravity_m_per_s2: 9.81 # :SP:
+    # inner size of the bag. Bag frame: origin at the centre of the floor, z up
+    bag: # :SP:
+        source: estimate # :SP:
+        size_m: [0.20, 0.16, 0.30] # :SP:
+    # staging area. World frame; centre is on the table surface
+    staging_area: # :SP:
+        source: estimate # :SP:
+        center_m: [0.5, -0.35, 0.0] # :SP:
+        size_m: [0.60, 0.40, 0.30] # :SP:
+    # half_extents_m: half sizes along the item's own x, y, z. z = egg long axis, cylinder axis
+    # fragile: only the Binary-Fragile baseline reads it
+    # stiffness_N_per_m: contact stiffness for the landing estimate v * sqrt(k * m)
+    items: # :SP:
+        loose_egg: # :SP:
+            source: estimate # :SP:
+            shape: ellipsoid # :SP:
+            half_extents_m: [0.022, 0.022, 0.029] # :SP:
+            mass_kg: 0.060 # :SP:
+            stiffness_N_per_m: 10000.0 # :SP:
+            fragile: true # :SP:
+            soft_ratio: 0.75 # :SP:
+            soft_ratio_overrides: {} # :SP:
+            nominal_limits: # :SP:
+                max_total_normal_force_N: 12.0 # :SP:
+                max_axial_normal_force_N: 25.0 # :SP:
+                max_lateral_normal_force_N: 8.0 # :SP:
+                max_peak_contact_force_N: 5.0 # :SP:
+                max_shear_force_N: 4.0 # :SP:
+                max_force_rate_N_per_s: 300.0 # :SP:
+                max_soft_duration_s: 2.0 # :SP:
+        tomato: # :SP:
+            source: estimate # :SP:
+            shape: ellipsoid # :SP:
+            half_extents_m: [0.033, 0.033, 0.028] # :SP:
+            mass_kg: 0.120 # :SP:
+            stiffness_N_per_m: 3000.0 # :SP:
+            fragile: true # :SP:
+            soft_ratio: 0.75 # :SP:
+            soft_ratio_overrides: {} # :SP:
+            nominal_limits: # :SP:
+                max_total_normal_force_N: 25.0 # :SP:
+                max_peak_contact_force_N: 12.0 # :SP:
+                max_shear_force_N: 8.0 # :SP:
+                max_force_rate_N_per_s: 600.0 # :SP:
+                max_soft_duration_s: 3.0 # :SP:
+        onion: # :SP:
+            source: estimate # :SP:
+            shape: sphere # :SP:
+            half_extents_m: [0.036, 0.036, 0.036] # :SP:
+            mass_kg: 0.170 # :SP:
+            stiffness_N_per_m: 20000.0 # :SP:
+            fragile: false # :SP:
+            soft_ratio: 0.75 # :SP:
+            soft_ratio_overrides: {} # :SP:
+            nominal_limits: # :SP:
+                max_total_normal_force_N: 120.0 # :SP:
+                max_peak_contact_force_N: 60.0 # :SP:
+                max_shear_force_N: 30.0 # :SP:
+                max_force_rate_N_per_s: 3000.0 # :SP:
+                max_soft_duration_s: 10.0 # :SP:
+        toilet_paper: # :SP:
+            source: estimate # :SP:
+            shape: cylinder # :SP:
+            half_extents_m: [0.055, 0.055, 0.050] # :SP:
+            mass_kg: 0.100 # :SP:
+            stiffness_N_per_m: 2000.0 # :SP:
+            fragile: false # :SP:
+            soft_ratio: 0.75 # :SP:
+            soft_ratio_overrides: {} # :SP:
+            nominal_limits: # :SP:
+                max_total_normal_force_N: 20.0 # :SP:
+                max_peak_contact_force_N: 10.0 # :SP:
+                max_shear_force_N: 10.0 # :SP:
+                max_force_rate_N_per_s: 800.0 # :SP:
+                max_soft_duration_s: 5.0 # :SP:
+        coke_can: # :SP:
+            source: estimate # :SP:
+            shape: cylinder # :SP:
+            half_extents_m: [0.033, 0.033, 0.061] # :SP:
+            mass_kg: 0.370 # :SP:
+            stiffness_N_per_m: 50000.0 # :SP:
+            fragile: false # :SP:
+            soft_ratio: 0.75 # :SP:
+            soft_ratio_overrides: {} # :SP:
+            nominal_limits: # :SP:
+                max_total_normal_force_N: 400.0 # :SP:
+                max_peak_contact_force_N: 150.0 # :SP:
+                max_shear_force_N: 100.0 # :SP:
+                max_force_rate_N_per_s: 10000.0 # :SP:
+                max_soft_duration_s: 30.0 # :SP:

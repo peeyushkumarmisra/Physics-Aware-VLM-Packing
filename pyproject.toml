@@ -23,3 +23,5 @@ testpaths = ["tests"] # :ST:
 # tag GPU-only tests with @pytest.mark.gpu; CI on GitHub has no GPU and skips them
 markers = ["gpu: needs the GTX 1650"] # :ST:
 # --- Project additions ---
+# lets tests import the packing package from src/ without installing it
+pythonpath = ["src"] # :SP:
