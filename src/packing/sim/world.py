@@ -2,15 +2,17 @@
 world.py
 What:  One running simulation: every physics step is read and judged, none is skipped.
 Core:  none
-Shell: World.step, check_solver
+Shell: World.step, World.staged_item, check_solver
 """
 
+import math
 from collections.abc import Callable
 
 import mujoco
 
+from packing.halt import EmergencyHalt, Phase
 from packing.judge import PhysicsJudge
-from packing.schema import MonitorResult
+from packing.schema import MonitorResult, StagedItem
 from packing.sim.scene import Scene
 from packing.sim.sensors import SensorAdapter, SensorFrame
 
@@ -44,6 +46,9 @@ class World:
         self._sensors = SensorAdapter(scene)
         mujoco.mj_forward(self.model, self.data)
         self.frame: SensorFrame = self._sensors.read(self.data)
+        # V4: the owner of the arm sets both; without a halt nothing is stopped or reported
+        self.halt: EmergencyHalt | None = None
+        self.phase = Phase.GRASP
         # called after every physics step, for example to refresh a viewer
         self.on_step: Callable[[], None] | None = None
 
@@ -51,7 +56,8 @@ class World:
         """
         Purpose:    One physics step with its safety check.
         Input:      None. Controllers write data.ctrl before.
-        Output:     MonitorResult of this step. The raw reading stays in self.frame.
+        Output:     MonitorResult of this step. The raw reading stays in self.frame. On a rupture
+                    the arm is already stopped when this returns.
         Complexity: One MuJoCo step plus O(contacts + items).
         Hazards:    RuntimeError on a solver blow-up or if the judge has no episode.
         """
@@ -60,7 +66,7 @@ class World:
         self.frame = self._sensors.read(self.data)
         if self.on_step is not None:
             self.on_step()
-        return self.judge.step_monitor(
+        result = self.judge.step_monitor(
             self.frame.contacts,
             self.frame.poses,
             self.frame.velocities,
@@ -68,3 +74,18 @@ class World:
             self.frame.bag_pose,
             self.frame.bag_velocity,
         )
+        if self.halt is not None:
+            self.halt.update(result, self.phase)
+        return result
+
+    def staged_item(self, item_id: str) -> StagedItem:
+        """
+        Purpose:    Pose source behind StagingView, which refuses everything but staged items.
+        Input:      item_id.
+        Output:     StagedItem at its true world pose.
+        Complexity: O(1) time and memory.
+        Hazards:    Reads any item, also one in the bag. Give planners and control the view.
+        """
+        pose = self.frame.poses[item_id]
+        yaw = math.atan2(pose.rotation[1, 0], pose.rotation[0, 0])
+        return StagedItem(self.scene.items[item_id], pose.position_m, yaw)

@@ -16,7 +16,16 @@ from packing.control.geometry import Neighbor, best_yaw, entry_point, grip_force
 from packing.control.lift import LiftParams, load_lift_params
 from packing.control.observation import ACT_DIM, grasp_observation
 from packing.control.robot import Robot
-from packing.control.scripted import CONTACT_PHASES, GraspGoal, Phase, ScriptedGrasp, corrected
+from packing.control.scripted import (
+    CARRYING,
+    CONTACT_PHASES,
+    GraspGoal,
+    Phase,
+    ScriptedGrasp,
+    corrected,
+)
+from packing.halt import EmergencyHalt
+from packing.halt import Phase as HaltPhase
 from packing.judge import PhysicsJudge
 from packing.schema import (
     FaultReport,
@@ -32,8 +41,17 @@ from packing.sim.bag import BagParams, bag_weight, load_bag_params
 from packing.sim.params import DEFAULT_PARAMS_PATH, SimParams, load_sim_params
 from packing.sim.scene import Scene, build_scene
 from packing.sim.world import World
+from packing.visibility import StagingView
 
 POLICY_TASK = "grasp"
+# what the halt report calls the phases of the script; all others are "place"
+REPORT_PHASE = {
+    Phase.TO_PICK: HaltPhase.GRASP,
+    Phase.DESCEND: HaltPhase.GRASP,
+    Phase.CLOSE: HaltPhase.GRASP,
+    Phase.LIFT: HaltPhase.TRANSPORT,
+    Phase.TO_PLACE: HaltPhase.TRANSPORT,
+}
 GraspPolicy = Callable[[np.ndarray], np.ndarray]
 
 
@@ -41,8 +59,15 @@ class GraspRun:
     """One pick and place in progress. advance() moves it forward by one policy step."""
 
     def __init__(
-        self, world: World, robot: Robot, script: ScriptedGrasp, step: PackStep, sim: SimParams
+        self,
+        world: World,
+        robot: Robot,
+        script: ScriptedGrasp,
+        step: PackStep,
+        sim: SimParams,
+        view: StagingView,
     ) -> None:
+        self._view = view
         self.world, self.robot, self.script, self.step = world, robot, script, step
         self._sim = sim
         self._substeps = round(sim.grasp.control_dt_s / sim.solver.timestep_s)
@@ -76,7 +101,8 @@ class GraspRun:
         Input:      None.
         Output:     None. Updates status, warned and faults.
         Complexity: O(substeps) physics steps.
-        Hazards:    Stops at once on RUPTURE, so the arm is halted within one physics step.
+        Hazards:    Stops at once on the first RUPTURE, so the arm is halted within one physics
+                    step. Later calls, from settle(), run on without a new stop.
         """
         self.warned_now = False
         for _ in range(self._substeps):
@@ -89,17 +115,21 @@ class GraspRun:
                         f"{item_id} {state.tripped_metric} from {state.contact_source} "
                         f"in {self.script.phase}"
                     )
-            if result.status is Status.RUPTURE:
+            if result.status is Status.RUPTURE and self.status is not Status.RUPTURE:
                 self.status = Status.RUPTURE
                 self.robot.halt()
                 return
-            if result.status is Status.WARNING:
+            if result.status is Status.WARNING and self.status is not Status.RUPTURE:
                 self.warned_now, self.status = True, Status.WARNING
 
     def _tick(self, action: np.ndarray, max_speed: float, max_grip_change: float) -> None:
         """One control step: sense, decide, correct, move, then run the physics."""
         self.sensed = self.robot.sense()
         command = self.script.command(self.sensed, self.warned_now)
+        self.world.phase = REPORT_PHASE.get(self.script.phase, HaltPhase.PLACE)
+        if self.script.phase in CARRYING:
+            # out of the staging area: from now on nothing may ask where the item is
+            self._view.release(self.step.item.item_id)
         if self.script.phase in CONTACT_PHASES:
             command = corrected(command, action, max_speed, max_grip_change)
         self.robot.apply(command, self.sensed)
@@ -200,7 +230,8 @@ class GraspExecutor:
                     max_speed, max_grip_change must equal the training values. packed, items that
                     are in the bag from the start. bag and lift, needed only for lift(); the
                     scene must then hold the bag of polybag_adder().
-        Output:     None.
+        Output:     None. halt.report() is the fault report of the episode; view is the only
+                    place to ask for item poses, and it knows staged items only.
         Complexity: As Robot.reset().
         Hazards:    ValueError if the start pose is out of reach.
         """
@@ -212,6 +243,12 @@ class GraspExecutor:
         self.robot.reset(
             (params.staging_area.center_m[0], sim.grasp.gate_y_m, sim.grasp.travel_height_m)
         )
+        self.halt = EmergencyHalt(self.robot.halt)
+        self.world.halt = self.halt
+        self.robot.check_motion_allowed = self.halt.check_motion_allowed
+        in_bag = {p.item.item_id for p in packed}
+        staged = [item_id for item_id in scene.items if item_id not in in_bag]
+        self.view = StagingView(self.world.staged_item, staged, params.staging_area)
         self._placed = list(packed)
         self._bag, self._lift = bag, lift
 
@@ -261,7 +298,7 @@ class GraspExecutor:
             approach_speed_m_per_s=step.approach_speed_m_per_s,
         )
         script = ScriptedGrasp(goal, sim.grasp, sim.gripper)
-        return GraspRun(self.world, self.robot, script, step, sim)
+        return GraspRun(self.world, self.robot, script, step, sim, self.view)
 
     def execute(self, step: PackStep) -> StepOutcome:
         """
@@ -269,7 +306,8 @@ class GraspExecutor:
         Input:      step, an approved PackStep.
         Output:     StepOutcome. On RUPTURE the arm has already stopped.
         Complexity: O(simulated time) physics steps.
-        Hazards:    RuntimeError if the solver blows up. Never calls a planner.
+        Hazards:    RuntimeError if the solver blows up. HaltedError if called again after a
+                    rupture. Never calls a planner.
         """
         run = self.start(step)
         while not run.finished:
@@ -296,6 +334,7 @@ class GraspExecutor:
         # CONTRACT
         if self._bag is None or self._lift is None:
             raise RuntimeError("lift() needs the polybag; build the executor with bag and lift")
+        self.world.phase = HaltPhase.LIFT
         masses = [p.item.profile.mass_kg for p in self._placed]
         weight = bag_weight(self._bag, masses, self._params.gravity_m_per_s2)
         window_s = self._params.monitor.window_s

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from packing.halt import write_report
 from packing.judge import PhysicsJudge
 from packing.orchestrator import run_episode
 from packing.planners.binary_fragile import BinaryFragilePlanner
@@ -26,13 +27,15 @@ from packing.staging import observe
 ROOT = Path(__file__).parents[1]
 PLANNERS = {"rule": RuleBasedPlanner, "binary": BinaryFragilePlanner}
 SPACING_M = 0.15
+REPORT = ROOT / "runs" / "halt_report.json"
 
 
 def main() -> None:
     """
     Purpose:    One command that packs an order and, if it is complete, lifts the bag.
     Input:      Command line: --planner, --seed, --policy, --view.
-    Output:     Every step and the result on stdout. With --view also a live window.
+    Output:     Every step and the result on stdout. With --view also a live window. After a
+                rupture also the halt report as JSON, in runs/
     Complexity: One episode.
     Hazards:    --view needs a display; the dev container forwards one through WSLg.
     """
@@ -49,7 +52,7 @@ def main() -> None:
     judge = PhysicsJudge(params)
     judge.start_episode(items, sample_true_limits(items, params.limit_spread, rng))
     executor = make_executor(params, staged, judge, args.policy)
-    observed = observe(staged, params.staging, params.profiles, rng)
+    observed = observe(executor.view.look_all(), params.staging, params.profiles, rng)
     with live_view(executor.world, args.view):
         result = run_episode(observed, PLANNERS[args.planner](), params, judge, executor)
         lifted = executor.lift() if result.status is EpisodeStatus.COMPLETE else None
@@ -58,6 +61,9 @@ def main() -> None:
         print(f"{step.item.item_id:18s} -> x {t.x:.3f}  y {t.y:.3f}  z {t.z:.3f}")
     for fault in result.faults:
         print(f"BROKEN {fault.item_id}: {fault.tripped_metric} {fault.value} > {fault.limit}")
+    if executor.halt.halted:
+        write_report(executor.halt.report(), REPORT)
+        print(f"halt report in {REPORT}")
     print(f"status {result.status}, not packed {list(result.skipped)}")
     print(f"warned {sorted(result.warned_item_ids)}")
     if lifted is None:

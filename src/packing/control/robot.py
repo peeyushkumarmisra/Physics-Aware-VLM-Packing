@@ -7,6 +7,7 @@ Shell: Robot (reads sensors, solves inverse kinematics and writes data.ctrl)
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import mujoco
@@ -112,6 +113,8 @@ class Robot:
         self._q = np.zeros(len(joints))
         self._position, self._yaw, self._radius = np.zeros(3), 0.0, sim.gripper.max_radius_m
         self._force, self._torque = np.zeros(3), np.zeros(3)
+        # V4: raises HaltedError after an emergency halt, so no later command can move the arm
+        self.check_motion_allowed: Callable[[], None] | None = None
 
     @property
     def yaw_rad(self) -> float:
@@ -249,10 +252,13 @@ class Robot:
         Input:      command. sensed, reading of this control step.
         Output:     None. Writes data.ctrl.
         Complexity: O(bodies) time for one kinematics pass.
-        Hazards:    Fails loudly on NaN. Speed limits are the controller's job, not checked here.
+        Hazards:    Fails loudly on NaN. HaltedError after an emergency halt. Speed limits are the
+                    controller's job, not checked here.
         """
         p, dt = self._p, self._dt
         # NEGATIVE SPACE
+        if self.check_motion_allowed is not None:
+            self.check_motion_allowed()
         assert np.isfinite(command.velocity_m_per_s).all(), "hand velocity is not finite"
         self._position += command.velocity_m_per_s * dt
         turn = np.clip(
