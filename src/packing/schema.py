@@ -317,8 +317,7 @@ class PlanRequest:
     bag_size_m: Vec3
     # PNG of the staging area, for the Gemini planner; None in V1 and for rule-based planners
     staging_image_png: bytes | None = None
-    # filled only on a V5 re-query
-    already_packed: tuple[str, ...] = ()
+    # filled only when V5 re-plans the whole order after a dry run ended incomplete
     vetoes: tuple[VetoRecord, ...] = ()
 
 
@@ -347,10 +346,13 @@ class PackStep:
 class StepOutcome:
     """What the controller reports after one PackStep, or after the V3 lift."""
 
+    # worst contact status only; says nothing about whether the motion worked
     status: Status
     duration_s: float
     warned_item_ids: frozenset[str] = frozenset()
     faults: tuple[FaultReport, ...] = ()
+    # False when nothing broke but the goal was missed: a failed grasp or a dropped item
+    completed: bool = True
 
 
 @dataclass(frozen=True)
@@ -368,6 +370,7 @@ class EpisodeResult:
     packing_density_pct: float
     # Phase 2 time; 0.0 in a dry run
     cycle_time_s: float
+    # set by V5, which re-plans on top of run_episode()
     replans: int = 0
 
 
