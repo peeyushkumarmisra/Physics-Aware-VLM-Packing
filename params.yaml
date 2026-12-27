@@ -78,6 +78,10 @@ tunable: # :ST:
         damping_ratio: 1.0 # :SP:
         # time the items get to come to rest before anything is measured
         settle_s: 1.0 # :SP:
+        # forced cinch: starts once the bag has risen this far, and closes the panels no faster
+        # than this. A sudden push would fling items instead of squeezing them
+        squeeze_rise_m: 0.05 # :SP:
+        squeeze_speed_rad_per_s: 0.1 # :SP:
         # packed order for the demo and the tests: class, then x, y, z of the centre in the bag
         # frame, m. Can and toilet paper on the floor, tomato and egg on the toilet paper
         layout: # :SP:

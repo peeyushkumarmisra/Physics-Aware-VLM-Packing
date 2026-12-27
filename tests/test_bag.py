@@ -73,7 +73,9 @@ def test_joint_range_is_in_radians(empty_rig):
 def test_squeeze_closes_the_mouth(empty_rig):
     torque = 3 * BAG.hinge_stiffness_N_m_per_rad * BAG.max_tilt_in_rad
     empty_rig.squeeze(torque)
-    for _ in range(math.ceil(RIG.settle_s / SIM.solver.timestep_s)):
+    # long enough for the slow drawstring to cross the whole range
+    closing_s = BAG.max_tilt_in_rad / RIG.squeeze_speed_rad_per_s
+    for _ in range(math.ceil(closing_s / SIM.solver.timestep_s)):
         mujoco.mj_step(empty_rig.model, empty_rig.data)
     angles = [empty_rig.data.joint(f"{p}_hinge").qpos[0] for p in PANELS]
     assert min(angles) > BAG.max_tilt_in_rad / 2

@@ -142,18 +142,10 @@ def test_judged_lift_breaks_nothing_with_random_limits(seed):
 
 
 def test_forced_cinch_is_caught():
-    rig = judged_rig(seed=0)
-    start, physics_step = height(rig), rig.world.step
-
-    def step() -> MonitorResult:
-        if height(rig) - start > TRIGGER_HEIGHT_M:
-            rig.squeeze(SQUEEZE_NM)
-        return physics_step()
-
-    rig.world.step = step
-    result = rig.lift(LIFT)
+    result = judged_rig(seed=0).lift(LIFT, SQUEEZE_NM)
     assert result.outcome.status is not Status.OK
     assert result.yields > 0 or result.phase is LiftPhase.HALTED
+    # caught by its force, not because the panels flung an item
     assert Metric.OUT_OF_BOUNDS not in {f.tripped_metric for f in result.outcome.faults}
 
 

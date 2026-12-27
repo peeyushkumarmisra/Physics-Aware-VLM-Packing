@@ -56,12 +56,19 @@ class RigParams:
     position_gain_N_per_m: float  # noqa: N815
     damping_ratio: float
     settle_s: float
+    squeeze_rise_m: float
+    squeeze_speed_rad_per_s: float
     layout: tuple[tuple[ItemClass, TargetPose], ...]
 
     def __post_init__(self) -> None:
         # CONTRACT
-        positive = (self.carriage_mass_kg, self.position_gain_N_per_m, self.damping_ratio)
-        if min(positive) <= 0 or self.settle_s < 0:
+        positive = (
+            self.carriage_mass_kg,
+            self.position_gain_N_per_m,
+            self.damping_ratio,
+            self.squeeze_speed_rad_per_s,
+        )
+        if min(positive) <= 0 or min(self.settle_s, self.squeeze_rise_m) < 0:
             raise ValueError("rig numbers must be positive")
 
 
@@ -229,22 +236,29 @@ class LiftRig:
 
     def squeeze(self, torque_Nm: float) -> None:  # noqa: N803
         """
-        Purpose:    Forced cinch for tests: pushes all four panels inwards.
-        Input:      torque_Nm on each panel hinge; 0 lets go.
-        Output:     None. Changes data.qfrc_applied.
+        Purpose:    Forced cinch for tests: pulls all four panels inwards like a slow drawstring.
+        Input:      torque_Nm on each panel hinge, inwards; 0 lets go.
+        Output:     None. Changes data.qfrc_applied and the damping of the hinges.
         Complexity: O(1) time and memory.
-        Hazards:    Stays on until it is changed.
+        Hazards:    Stays on until it is changed. The torque alone would whip the light panels
+                    into the items; the damping holds them at squeeze_speed_rad_per_s.
         """
         # CONTRACT
-        if not math.isfinite(torque_Nm):
-            raise ValueError("the squeeze torque must be finite")
+        if not (math.isfinite(torque_Nm) and torque_Nm >= 0):
+            raise ValueError("the squeeze torque must be finite and not negative")
+        damping = max(
+            self._bag.hinge_damping_N_m_s_per_rad, torque_Nm / self._rig.squeeze_speed_rad_per_s
+        )
         for name in PANELS:
-            self.data.joint(f"{name}_hinge").qfrc_applied[:] = torque_Nm
+            hinge = f"{name}_hinge"
+            self.data.joint(hinge).qfrc_applied[:] = torque_Nm
+            self.model.dof_damping[self.model.joint(hinge).dofadr] = damping
 
-    def lift(self, lift: LiftParams) -> LiftResult:
+    def lift(self, lift: LiftParams, squeeze_Nm: float = 0.0) -> LiftResult:  # noqa: N803
         """
         Purpose:    Runs the whole lift, from the parked handle to the final phase.
-        Input:      lift parameters.
+        Input:      lift parameters. squeeze_Nm, forced cinch once the bag has risen by
+                    squeeze_rise_m; 0 means none.
         Output:     LiftResult.
         Complexity: O(simulated time) physics steps.
         Hazards:    Call settle() first, or the handle is not held.
@@ -255,4 +269,19 @@ class LiftRig:
         weight = bag_weight(self._bag, masses, self._params.gravity_m_per_s2)
         controller = LiftController(lift, park, tuple(taut.tolist()), weight)
         window_s = self._params.monitor.window_s
-        return run_lift(self.world, controller, lift, self._sim, self.move_handle, window_s)
+        start_m = self.world.frame.bag_pose.position_m[2]
+
+        def move(target_m: Vec3) -> None:
+            """
+            Purpose:    move_handle(), and starts the forced cinch when it is due.
+            Input:      target_m, world frame.
+            Output:     None.
+            Complexity: O(1) time and memory.
+            Hazards:    The cinch stays on after the lift.
+            """
+            rise = self.world.frame.bag_pose.position_m[2] - start_m
+            if squeeze_Nm and rise > self._rig.squeeze_rise_m:
+                self.squeeze(squeeze_Nm)
+            self.move_handle(target_m)
+
+        return run_lift(self.world, controller, lift, self._sim, move, window_s)
