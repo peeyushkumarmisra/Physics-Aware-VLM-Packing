@@ -3,6 +3,7 @@ test_placer.py
 What:  Checks slot geometry, slot ranking and packing density on the default bag and tight bags.
 """
 
+import itertools
 import math
 from dataclasses import replace
 from pathlib import Path
@@ -65,16 +66,13 @@ def _assert_legal(item, pose, bag):
     assert bottom == pytest.approx(max(tops), abs=TOLERANCE_M)
 
 
-def _orders_that_fit(bag, left, choose):
-    if not left:
-        return 1
-    count = 0
-    for item in left:
-        slots = _slots(item, bag)
-        if slots:
-            rest = [other for other in left if other is not item]
-            count += _orders_that_fit(bag.with_item(item, choose(slots)), rest, choose)
-    return count
+def _fits(bag, order):
+    # tries other slots when one leads to a dead end, leftmost first because it leaves most room
+    if not order:
+        return True
+    item, *rest = order
+    slots = sorted(_slots(item, bag), key=lambda s: s.x)
+    return any(_fits(bag.with_item(item, slot), rest) for slot in slots)
 
 
 @pytest.mark.parametrize("item", FIVE, ids=lambda item: item.item_id)
@@ -168,9 +166,8 @@ def test_slots_are_repeatable_distinct_and_cover_every_height():
 
 
 def test_five_typical_items_fit_in_every_order():
-    # leftmost slot, not first: first-slot packing fills the floor and can lock out toilet paper
-    count = _orders_that_fit(EMPTY, FIVE, choose=lambda slots: min(slots, key=lambda s: s.x))
-    assert count == math.factorial(len(FIVE))
+    stuck = [order for order in itertools.permutations(FIVE) if not _fits(EMPTY, order)]
+    assert [[item.item_id for item in order] for order in stuck] == []
 
 
 def test_yaw_only_matters_for_items_that_are_not_round():
