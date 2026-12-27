@@ -19,7 +19,7 @@ from packing.judge import PhysicsJudge
 from packing.orchestrator import run_episode
 from packing.planners.binary_fragile import BinaryFragilePlanner
 from packing.planners.rule_based import RuleBasedPlanner
-from packing.schema import Item, load_params, sample_true_limits
+from packing.schema import EpisodeStatus, Item, load_params, sample_true_limits
 from packing.sim.executor import make_executor
 from packing.sim.scene import staging_layout
 from packing.staging import observe
@@ -32,7 +32,7 @@ FRAMES_PER_S = 60
 
 def main() -> None:
     """
-    Purpose:    One command that shows V2 working end to end.
+    Purpose:    One command that packs an order and, if it is complete, lifts the bag.
     Input:      Command line: --planner, --seed, --policy, --view.
     Output:     Every step and the result on stdout. With --view also a live window.
     Complexity: One episode.
@@ -67,6 +67,7 @@ def main() -> None:
         world.on_step = show
     observed = observe(staged, params.staging, params.profiles, rng)
     result = run_episode(observed, PLANNERS[args.planner](), params, judge, executor)
+    lifted = executor.lift() if result.status is EpisodeStatus.COMPLETE else None
     if viewer is not None:
         viewer.close()
     for step in result.steps:
@@ -76,6 +77,10 @@ def main() -> None:
         print(f"BROKEN {fault.item_id}: {fault.tripped_metric} {fault.value} > {fault.limit}")
     print(f"status {result.status}, not packed {list(result.skipped)}")
     print(f"warned {sorted(result.warned_item_ids)}")
+    if lifted is not None:
+        print(f"lift {lifted.status}, completed {lifted.completed}, {lifted.duration_s:.1f} s")
+        for fault in lifted.faults:
+            print(f"BROKEN {fault.item_id}: {fault.tripped_metric} {fault.value} > {fault.limit}")
     print(f"density {result.packing_density_pct:.1f} %, simulated {result.cycle_time_s:.1f} s")
 
 

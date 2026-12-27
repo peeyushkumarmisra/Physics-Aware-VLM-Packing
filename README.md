@@ -55,6 +55,15 @@ PYTHONPATH=src python3 scripts/train_grasp.py                           # train 
 PYTHONPATH=src python3 scripts/evaluate_grasp.py --policy runs/grasp/best.pt
 ```
 
+Version 3, the polybag and the lift:
+
+```bash
+PYTHONPATH=src python3 scripts/run_lift.py --viewer                     # lift the packed bag, no arm
+PYTHONPATH=src python3 scripts/run_lift.py --squeeze 3                  # forced cinch: does it give way?
+PYTHONPATH=src python3 scripts/run_lift.py --arm --viewer               # the arm lifts the bag
+PYTHONPATH=src python3 scripts/run_packing.py --view                    # pack one order, then lift it
+```
+
 The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
 
 The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates until V2 calibrates them.
