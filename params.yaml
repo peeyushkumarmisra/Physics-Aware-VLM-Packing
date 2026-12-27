@@ -254,6 +254,26 @@ tunable: # :ST:
             penalty_load: 0.1 # :SP:
             penalty_warning: 0.05 # :SP:
             penalty_action: 0.01 # :SP:
+    benchmark: # :SP:
+        source: estimate # :SP:
+        # same seed, same episodes; changing seed, item_sets or max_per_class outdates cached plans
+        seed: 0 # :SP:
+        # distinct five-item orders, one recorded Gemini plan each
+        item_sets: 8 # :SP:
+        # episodes per item set, each with a new layout, jitter and true limits
+        repeats: 5 # :SP:
+        items_per_order: 5 # :SP:
+        # most copies of one class in an order
+        max_per_class: 2 # :SP:
+        # free space between neighbours on the staging table, for the gripper fingers
+        min_gap_m: 0.05 # :SP:
+        # Gemini re-queries allowed before the arm moves
+        max_replans: 2 # :SP:
+    gemini: # :SP:
+        source: estimate # :SP:
+        # used only to record plans; replays read plans/cached_gemini/ and need no key
+        model: gemini-helium # :SP:
+        timeout_s: 180.0 # :SP:
 # do not touch: physical constants, link lengths, sensor specs
 fixed: # :ST:
     # --- Project additions ---
