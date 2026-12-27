@@ -110,8 +110,11 @@ def test_arm_reaches_the_whole_staging_area_and_the_bag():
         for sy in (-1, 1)
         for z in (radius, grasp.travel_height_m)
     ]
-    for point in points:
-        assert np.isfinite(robot.solve_ik(point, 0.0)).all()
+    start = (area.center_m[0], grasp.gate_y_m, grasp.travel_height_m)
+    for point in (start, *points):
+        posture = robot.solve_ik(point, 0.0)
+        assert np.isfinite(posture).all()
+        assert not robot.folds_into_itself(posture)
     with pytest.raises(ValueError, match="reach"):
         robot.solve_ik((3.0, 0.0, 0.5), 0.0)
 

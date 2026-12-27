@@ -149,13 +149,32 @@ class Robot:
         square = jacobian @ jacobian.T + self._p.ik_damping**2 * np.eye(len(twist))
         return jacobian.T @ np.linalg.solve(square, twist)
 
+    def folds_into_itself(self, q: np.ndarray) -> bool:
+        """
+        Purpose:    Finds postures in which the long hand would stick in the arm's own links.
+        Input:      q (6,) joint angles, rad.
+        Output:     True if a part of arm or hand touches another part of them.
+        Complexity: One kinematics and collision pass.
+        Hazards:    Overwrites the scratch state. Checked with the hand fully open.
+        """
+        kin, model = self._kin, self._model
+        kin.qpos[self._qpos] = q
+        kin.qpos[self._finger_qpos] = self._gripper.max_radius_m
+        mujoco.mj_kinematics(model, kin)
+        mujoco.mj_comPos(model, kin)
+        mujoco.mj_collision(model, kin)
+        roots = model.body_rootid[model.geom_bodyid[kin.contact.geom]]
+        arm = model.body_rootid[model.site_bodyid[self._tool]]
+        return bool((roots == arm).all(axis=1).any())
+
     def solve_ik(self, position_m: Vec3, yaw_rad: float) -> np.ndarray:
         """
         Purpose:    Joint angles for a hand pose, for the start pose and the reach test.
         Input:      position_m of the tool point, world frame. yaw_rad.
         Output:     (6,) joint angles, rad, elbow up.
         Complexity: O(seeds * iterations) time.
-        Hazards:    ValueError if the pose is out of reach. Moves the reference pose.
+        Hazards:    ValueError if the pose is out of reach, or only reachable with the hand stuck
+                    in the arm. Moves the reference pose.
         """
         self._position, self._yaw = np.array(position_m, dtype=float), yaw_rad
         found = []
@@ -166,8 +185,9 @@ class Robot:
             for _ in range(IK_ITERATIONS):
                 error, jacobian = self._pose_error(q)
                 if np.linalg.norm(error) < IK_TOLERANCE:
-                    if q[2] > 0:
-                        found.append((float(np.abs(q - seed).max()), tuple(q)))
+                    if q[2] > 0 and not self.folds_into_itself(q):
+                        # the last joint only turns the hand, so it says nothing about posture
+                        found.append((float(np.abs(q - seed)[:-1].max()), tuple(q)))
                     break
                 step = self._joint_step(jacobian, error)
                 largest = np.abs(step).max()
