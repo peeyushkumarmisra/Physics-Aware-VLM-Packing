@@ -25,7 +25,7 @@ Built by Piyush Mishra. Building robots? [Message me on LinkedIn](https://www.li
 | Rule-Based + PhysicsJudge | 5 of 8 | 0 | 1 |
 | Gemini, first plan only | 5 of 8 | 0 | 1 |
 
-Per-system breakdown and plot: [results/smoke](results/smoke/scoreboard.md).
+Breakdown and plot, one run per order and system: [results/smoke](results/smoke/scoreboard.md).
 
 ## The problem
 
