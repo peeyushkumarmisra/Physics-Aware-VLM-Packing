@@ -5,9 +5,110 @@ Core:  candidate_poses, packing_density_pct
 Shell: none
 """
 
+import math
 from collections.abc import Collection, Iterator
+from itertools import groupby
+from typing import NamedTuple
 
-from packing.schema import BagState, Item, PlanningParams, TargetPose
+import numpy as np
+
+from packing.schema import BagState, Item, PlanningParams, Shape, TargetPose
+
+
+# TYPED
+class _Spot(NamedTuple):
+    """One free spot. Spots sort by their fields in this order, so it is the ranking rule."""
+
+    rest_m: float
+    # part of the footprint with nothing under it; keeps stacks centred
+    overhang: float
+    # x + y from the bottom-left corner, in whole cells so that rounding noise cannot break ties
+    corner_cells: float
+    x: float
+    y: float
+    yaw: float
+
+
+def _footprint(item: Item, yaw: float) -> tuple[np.ndarray, bool]:
+    """
+    Purpose:    Shape of an item seen from above, for collision and support checks.
+    Input:      item. yaw in rad.
+    Output:     (2,) float64 half sizes along bag x and y in m, and True if it is a disc.
+    Complexity: O(1) time, O(1) memory.
+    Hazards:    An item with hx != hy becomes its rotated bounding box, which is larger than it.
+    """
+    hx, hy, _ = item.profile.half_extents_m
+    if hx == hy:
+        return np.array([hx, hy]), True
+    c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
+    return np.array([hx * c + hy * s, hx * s + hy * c]), False
+
+
+def _disc_overlap(dist: np.ndarray, r: float, radii: np.ndarray) -> np.ndarray:
+    """
+    Purpose:    Exact support area between round items, which are all items of V1.
+    Input:      dist (m, n) float64 m, centre distances. r in m. radii (n,) float64 m.
+    Output:     (m, n) float64 m^2, area shared by the two discs.
+    Complexity: O(m * n) time and memory.
+    Hazards:    None: the clips cover equal centres, full containment and no contact.
+    """
+    dist = np.maximum(dist, np.finfo(float).eps)
+    cos_a = np.clip((dist**2 + r**2 - radii**2) / (2 * dist * r), -1, 1)
+    cos_b = np.clip((dist**2 + radii**2 - r**2) / (2 * dist * radii), -1, 1)
+    segment_a = r**2 * (np.arccos(cos_a) - cos_a * np.sqrt(1 - cos_a**2))
+    segment_b = radii**2 * (np.arccos(cos_b) - cos_b * np.sqrt(1 - cos_b**2))
+    return segment_a + segment_b
+
+
+def _free_spots(
+    item: Item, yaw: float, bag: BagState, params: PlanningParams, no_stack_on: Collection[str]
+) -> Iterator[_Spot]:
+    """
+    Purpose:    All collision-free, supported spots for one yaw, before any ranking.
+    Input:      As candidate_poses, plus yaw in rad.
+    Output:     _Spot for each grid point and each placed item's centre that passes, unsorted.
+    Complexity: O(m * n) time and memory for m positions and n placed items.
+    Hazards:    Rest height is the highest top under the footprint plus clearance, so nothing is
+                ever overhead. A box and a disc share area as two boxes, so support reads high.
+    """
+    half, is_disc = _footprint(item, yaw)
+    reach = np.array(bag.size_m[:2]) / 2 - half - params.clearance_m
+    if (reach < 0).any():
+        return
+    shapes = [_footprint(p.item, p.pose.yaw) for p in bag.placed]
+    halves = np.array([h for h, _ in shapes]).reshape(-1, 2)
+    discs = np.array([d for _, d in shapes], dtype=bool)
+    centres = np.array([(p.pose.x, p.pose.y) for p in bag.placed]).reshape(-1, 2)
+    tops = np.array([p.pose.z + p.item.profile.half_extents_m[2] for p in bag.placed])
+    blocked = np.array([p.item.item_id in no_stack_on for p in bag.placed], dtype=bool)
+
+    axes = [np.append(np.arange(-r, r, params.grid_cell_m), r) for r in reach]
+    grid = np.stack(np.meshgrid(*axes), axis=-1).reshape(-1, 2)
+    spots = np.concatenate([np.clip(centres, -reach, reach), grid])
+
+    offset = np.abs(spots[:, None] - centres)
+    radii = np.where(discs, halves[:, 0], 0.0)
+    radius = half[0] if is_disc else 0.0
+    gap = np.maximum(offset - (half - radius) - (halves - radii[:, None]), 0.0)
+    near = np.hypot(gap[..., 0], gap[..., 1]) <= radius + radii + params.clearance_m
+    rest = np.max(near * tops, axis=1, initial=0.0)
+
+    overlap = np.clip(half + halves - offset, 0, 2 * np.minimum(half, halves))
+    share = np.prod(overlap / (2 * half), axis=2)
+    if is_disc:
+        dist = np.hypot(offset[..., 0], offset[..., 1])
+        lens = _disc_overlap(dist, radius, halves[:, 0]) / (math.pi * radius**2)
+        share = np.where(discs, lens, share)
+    carrying = near & np.isclose(tops, rest[:, None])
+    support = np.where(rest > 0, (carrying * share).sum(axis=1), 1.0)
+
+    top = rest + 2 * item.profile.half_extents_m[2]
+    fits = (top < bag.size_m[2]) | np.isclose(top, bag.size_m[2])
+    free = fits & (support >= params.min_support_ratio) & ~near[:, blocked].any(axis=1)
+    corner_cells = np.rint((spots + reach).sum(axis=1) / params.grid_cell_m)
+    columns = (rest, 1 - support, corner_cells, spots[:, 0], spots[:, 1])
+    for row in np.column_stack(columns)[free].tolist():
+        yield _Spot(*row, yaw)
 
 
 def candidate_poses(
@@ -18,10 +119,24 @@ def candidate_poses(
     Input:      item to place. bag so far. params from params.yaml.
                 no_stack_on, ids of placed items that nothing may rest on.
     Output:     Up to params.max_slots poses in the bag frame, lowest z first, no collisions.
-    Complexity: O(cells * footprint cells) time, O(cells) memory.
+    Complexity: O(cells * placed items) time and memory.
     Hazards:    Yields nothing if the item fits nowhere. Same input always gives same output.
     """
-    raise NotImplementedError
+    hx, hy, hz = item.profile.half_extents_m
+    yaws = params.yaw_candidates_rad[:1] if hx == hy else params.yaw_candidates_rad
+    spots = sorted(s for yaw in yaws for s in _free_spots(item, yaw, bag, params, no_stack_on))
+    ranked = []
+    for rest, level in groupby(spots, key=lambda s: s.rest_m):
+        kept: list[_Spot] = []
+        for s in level:
+            if len(kept) < params.max_slots and all(
+                s.yaw != k.yaw or math.hypot(s.x - k.x, s.y - k.y) >= min(hx, hy) for k in kept
+            ):
+                ranked.append((len(kept), rest, s))
+                kept.append(s)
+    chosen = sorted(ranked)[: params.max_slots]
+    for _, rest, s in sorted(chosen, key=lambda c: (c[1], c[0])):
+        yield TargetPose(s.x, s.y, rest + hz, s.yaw)
 
 
 def packing_density_pct(bag: BagState) -> float:
@@ -32,4 +147,11 @@ def packing_density_pct(bag: BagState) -> float:
     Complexity: O(n) time, O(1) memory.
     Hazards:    0.0 for an empty bag.
     """
-    raise NotImplementedError
+    if not bag.placed:
+        return 0.0
+    volume = 0.0
+    for p in bag.placed:
+        unit_volume = 2 * math.pi if p.item.profile.shape is Shape.CYLINDER else 4 / 3 * math.pi
+        volume += unit_volume * math.prod(p.item.profile.half_extents_m)
+    top = max(p.pose.z + p.item.profile.half_extents_m[2] for p in bag.placed)
+    return 100 * volume / (bag.size_m[0] * bag.size_m[1] * top)
