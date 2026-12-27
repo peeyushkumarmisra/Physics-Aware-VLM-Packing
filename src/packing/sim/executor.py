@@ -13,6 +13,7 @@ import mujoco
 import numpy as np
 
 from packing.control.geometry import Neighbor, best_yaw, entry_point, grip_force
+from packing.control.lift import LiftParams, load_lift_params
 from packing.control.observation import ACT_DIM, grasp_observation
 from packing.control.robot import Robot
 from packing.control.scripted import CONTACT_PHASES, GraspGoal, Phase, ScriptedGrasp, corrected
@@ -26,6 +27,8 @@ from packing.schema import (
     Status,
     StepOutcome,
 )
+from packing.sim.arm_lift import lift_with_arm, polybag_adder
+from packing.sim.bag import BagParams, bag_weight, load_bag_params
 from packing.sim.params import DEFAULT_PARAMS_PATH, SimParams, load_sim_params
 from packing.sim.scene import Scene, build_scene
 from packing.sim.world import World
@@ -174,7 +177,7 @@ class GraspRun:
 
 
 class GraspExecutor:
-    """Executor of the orchestrator for one episode. V3 adds lift()."""
+    """Executor of the orchestrator for one episode: execute() per item, then lift() once."""
 
     def __init__(
         self,
@@ -187,13 +190,16 @@ class GraspExecutor:
         max_speed: float = 0.0,
         max_grip_change: float = 0.0,
         packed: Sequence[PlacedItem] = (),
+        bag: BagParams | None = None,
+        lift: LiftParams | None = None,
     ) -> None:
         """
         Purpose:    Starts the simulation with the arm waiting between staging area and bag.
         Input:      params, sim, scene. judge with start_episode() already called. policy that
                     maps an observation to an action; None runs the script alone. policy_dt_s,
                     max_speed, max_grip_change must equal the training values. packed, items that
-                    are in the bag from the start.
+                    are in the bag from the start. bag and lift, needed only for lift(); the
+                    scene must then hold the bag of polybag_adder().
         Output:     None.
         Complexity: As Robot.reset().
         Hazards:    ValueError if the start pose is out of reach.
@@ -207,6 +213,7 @@ class GraspExecutor:
             (params.staging_area.center_m[0], sim.grasp.gate_y_m, sim.grasp.travel_height_m)
         )
         self._placed = list(packed)
+        self._bag, self._lift = bag, lift
 
     def start(self, step: PackStep) -> GraspRun:
         """
@@ -277,6 +284,25 @@ class GraspExecutor:
             self._placed.append(PlacedItem(step.item, step.target))
         return outcome
 
+    def lift(self) -> StepOutcome:
+        """
+        Purpose:    Lifts the packed bag. Call it once, after the last item of a complete order.
+        Input:      None.
+        Output:     StepOutcome. completed is False if the bag was put down again or halted.
+        Complexity: O(simulated time) physics steps.
+        Hazards:    RuntimeError without a polybag, or if the solver blows up. Expects the
+                    weight of the planned items, because nobody looks into the bag.
+        """
+        # CONTRACT
+        if self._bag is None or self._lift is None:
+            raise RuntimeError("lift() needs the polybag; build the executor with bag and lift")
+        masses = [p.item.profile.mass_kg for p in self._placed]
+        weight = bag_weight(self._bag, masses, self._params.gravity_m_per_s2)
+        window_s = self._params.monitor.window_s
+        return lift_with_arm(
+            self.world, self.robot, self._sim, self._lift, self._bag, weight, window_s
+        )
+
 
 def make_executor(
     params: Params,
@@ -291,16 +317,20 @@ def make_executor(
     Purpose:    Entry point of demo and benchmark: one call gives a ready simulation.
     Input:      params. staged, TRUE item poses. judge with start_episode() already called.
                 policy_path, best.pt of a trained policy; None means the scripted grasp.
-                params_path, source of the simulation settings. add_bag, V3's polybag.
+                params_path, source of the simulation settings. add_bag, None means the polybag;
+                another function must also add the handle and its weld, or lift() fails.
                 visuals, False leaves out the arm meshes.
     Output:     GraspExecutor for one episode.
     Complexity: O(items) time, plus loading the arm.
     Hazards:    The policy needs PyTorch, the script does not.
     """
     sim = load_sim_params(params_path)
-    scene = build_scene(params, sim, staged, add_bag=add_bag, visuals=visuals)
+    bag, lift = load_bag_params(params_path), load_lift_params(params_path)
+    scene = build_scene(
+        params, sim, staged, add_bag=add_bag or polybag_adder(bag), visuals=visuals
+    )
     if policy_path is None:
-        return GraspExecutor(params, sim, scene, judge)
+        return GraspExecutor(params, sim, scene, judge, bag=bag, lift=lift)
     # imported here, so a scripted run works without PyTorch
     from packing.rl.grasp_params import load_grasp_env_params
     from packing.rl.policy import load_policy
@@ -315,4 +345,6 @@ def make_executor(
         policy_dt_s=settings.policy_dt_s,
         max_speed=settings.max_correction_m_per_s,
         max_grip_change=settings.max_grip_change,
+        bag=bag,
+        lift=lift,
     )
