@@ -1,6 +1,6 @@
 """
 visibility.py
-What:  StagingView, the only pose source for planning and control code. It shows items in the
+What:  StagingView, the pose source for code that runs beside the simulation. It shows items in the
        staging area and refuses items that were released into the bag or lie anywhere else.
 Core:  none
 Shell: StagingView.look, look_all (both call read_pose), release (changes the view's own memory)

@@ -3,8 +3,8 @@ bag.py
 What:  Polybag proxy: floor plate, four spring-hinged side panels and a rigid handle on straps.
        Pulling the handle up tightens the straps, which tilt the panels inwards. That is the cinch.
 Core:  strap_length, bag_weight
-Shell: load_bag_params, add_bag, add_handle_weld (edit a model), grasp_handle, release_handle,
-       handle_force (read or change a running simulation)
+Shell: load_bag_params, add_bag, add_handle_weld (edit a model), grasp_handle, handle_force
+       (read or change a running simulation)
 Frames: body "bag" is the bag frame of schema.py: centre of the bag floor, z up.
 Values: SIDES gives the outward direction of each side panel. WELD_* index eq_data of a weld:
         anchor (3), relative position (3), relative quaternion (4), torque scale (1).
@@ -318,17 +318,6 @@ def grasp_handle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
     model.eq_data[weld, WELD_POS] = rotation.T @ (data.xpos[handle] - data.xpos[holder])
     model.eq_data[weld, WELD_QUAT] = relative
     data.eq_active[weld] = 1
-
-
-def release_handle(model: mujoco.MjModel, data: mujoco.MjData) -> None:
-    """
-    Purpose:    Opens the grip.
-    Input:      model, data.
-    Output:     None. Changes data.eq_active.
-    Complexity: O(1) time and memory.
-    Hazards:    The bag falls if it is in the air.
-    """
-    data.eq_active[model.equality(HANDLE_WELD).id] = 0
 
 
 def handle_force(model: mujoco.MjModel, data: mujoco.MjData) -> Vec3:
