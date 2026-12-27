@@ -1,0 +1,39 @@
+// devcontainer.json: tells VS Code how to build, open and set up this project's container.
+{
+    // --- Baseline ---
+    // VS Code's label only. The Docker container's short name goes in Project additions.
+    "name": "${localWorkspaceFolderBasename}", // :ST:
+    // same UID as your WSL user, so files made in the container aren't owned by root
+    "remoteUser": "ubuntu", // :ST:
+    // switch on Git LFS and the pre-commit hook (no ROS rosdep step needed in this project)
+    "postCreateCommand": "git lfs install && pre-commit install", // :ST:
+    "customizations": { // :ST:
+        "vscode": { // :ST:
+            "extensions": [ // :ST:
+                "ms-python.python", // :ST:
+                "ms-python.black-formatter", // :ST:
+                "charliermarsh.ruff", // :ST:
+                "redhat.vscode-yaml", // :ST:
+                "tamasfe.even-better-toml", // :ST:
+                "EditorConfig.EditorConfig" // :ST:
+                // --- Project additions ---
+            ] // :ST:
+        } // :ST:
+    }, // :ST:
+    // --- Project additions ---
+    // builds the long, descriptive image name; no double quotes inside for Windows compatibility
+    "initializeCommand": "docker build -t physics-aware-vlm-packing -f .devcontainer/Dockerfile . || docker image inspect --format BUILD_FAILED_using_last_good_image physics-aware-vlm-packing", // :SP:
+    "image": "physics-aware-vlm-packing", // :SP:
+    "runArgs": [ // :SP:
+        // short container name matching the project folder name
+        "--name", "vlm-packing", // :SP:
+        // extra shared memory for rendering/simulation stability
+        "--shm-size=512m", // :SP:
+        // let MuJoCo interactive viewer open windows on Windows through WSLg
+        "-v", "/run/desktop/mnt/host/wslg/.X11-unix:/tmp/.X11-unix" // :SP:
+    ], // :SP:
+    // headless scripts can set MUJOCO_GL=egl per command without blocking the interactive viewer
+    "containerEnv": { // :SP:
+        "DISPLAY": ":0" // :SP:
+    } // :SP:
+}

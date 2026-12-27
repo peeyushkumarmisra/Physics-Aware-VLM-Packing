@@ -1,0 +1,10 @@
+# .dockerignore: allowlist controlling what is sent to Docker during image builds.
+
+# --- Baseline ---
+# :ST: ignore everything by default
+*
+
+# :ST: allow back only what the Dockerfile COPYs
+!requirements.txt
+
+# --- Project additions ---

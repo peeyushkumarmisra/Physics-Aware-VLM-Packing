@@ -1,0 +1,9 @@
+# params.yaml: every number the code uses. Code reads names from here, never raw numbers.
+# --- Baseline ---
+# safe to change: gains, thresholds, rates
+tunable: {} # :ST:
+# do not touch: physical constants, link lengths, sensor specs
+fixed: {} # :ST:
+# --- Project additions ---
+# Item thresholds and solver parameters (tagged source: "estimate" | "literature") are added
+# starting in V1 (pure-Python core) and calibrated in the V2 MuJoCo solver sweep.

@@ -1,0 +1,40 @@
+# Physics-Aware VLM Packing (`vlm-packing`)
+
+> **Status:** 🚧 Work in progress
+
+**Goal:** Pure-simulation fragile, mixed-material robotic packing into a non-rigid polybag proxy in MuJoCo, combining semantic sequencing with deterministic physics gating and compliant control.
+
+## Problem
+
+Packing mixed-fragility items (eggs, tomatoes, onions, toilet paper, sealed cans) into a flexible bag requires balancing packing density against breakage, bruising, rolling, and cinching shear. Vision-only ordering misses internal contact loads once items enter the bag, while naive binary "fragile vs. non-fragile" rules leave density and stability on the table.
+
+## Planned approach
+
+Separate high-level semantic planning (two-phase Scan & Wait via cached/live Gemini plans or deterministic baselines) from a pure-Python `PhysicsJudge` (`evaluate_plan()` pre-motion gate + `step_monitor()` windowed contact tripwire), a deterministic 3D slot placer, and a scripted 3-finger admittance grasp baseline in MuJoCo (with an optional timeboxed RL upgrade after the baseline passes).
+
+## Names
+
+| Item | Name |
+|---|---|
+| **Project folder / short name / container** | `vlm-packing` |
+| **Container image (long name)** | `physics-aware-vlm-packing` |
+| **Python package (planned for V1)** | `packing` |
+
+## Roadmap
+
+- [x] Step 0: Project template, lightweight Python 3.12 + MuJoCo devcontainer, private brief and step log
+- [ ] V1: Pure-Python `PhysicsJudge`, schema, 3D slot placer, planner interfaces, `VETO` cascade, unit tests
+- [ ] V2: MuJoCo scene, contact-solver sweep, 6D wrench sensor adapter, scripted 3-finger grasp baseline (+ optional timeboxed RL)
+- [ ] V3: Polybag proxy XML, rigid neck handle, active compliant lift
+- [ ] V4: Staging-only occlusion enforcement, instant emergency halt, forced-failure fault-isolation suite
+- [ ] V5: Cached Gemini JSON plans, fixed-seed randomized 5-item benchmark scoreboard and summary plot
+
+## Tech stack
+
+Python 3.12 (`python:3.12-slim` in Docker) · MuJoCo · NumPy · PyYAML · pytest
+
+## How to run
+
+Open `vlm-packing` in VS Code and click **Reopen in Container**. Runnable commands will be added starting in V1.
+
+<!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->

@@ -1,0 +1,34 @@
+# .gitignore: keeps caches, data, secrets and private notes out of Git.
+
+# --- Baseline ---
+# :ST: Python caches and virtual envs
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# :ST: data and training output: too big for Git
+datasets/
+checkpoints/
+runs/
+wandb/
+
+# :ST: secrets
+.env
+.env.*
+.venv
+.venv.*
+
+# :ST: private notes: project brief and step log, never pushed
+.private/
+
+# :ST: OS and editor junk
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+*.swp
+
+# --- Project additions ---
