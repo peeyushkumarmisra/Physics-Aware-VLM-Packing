@@ -1,6 +1,8 @@
 # Physics-Aware VLM Packing
 
-Gemini plans how to pack a bag of groceries, a physics check approves or refuses every placement, and a UR5e arm packs the bag and lifts it, eggs included.
+Gemini plans how to pack a bag of groceries, a physics check approves or refuses every placement, and a UR5e arm packs the bag and lifts it, eggs included. It completed 8 of 8 orders with nothing broken.
+
+Built by Piyush Mishra. Building robots? [Message me on LinkedIn](https://www.linkedin.com/in/pkm29).
 
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-4.2-14432F) ![Python 3.12](https://img.shields.io/badge/Python-3.12-14432F) ![Gemini](https://img.shields.io/badge/planner-Gemini-B5532A) ![PyTorch](https://img.shields.io/badge/PyTorch-PPO-B5532A) [![MIT licence](https://img.shields.io/badge/licence-MIT-E3B94A)](LICENSE)
 
@@ -23,7 +25,7 @@ Gemini plans how to pack a bag of groceries, a physics check approves or refuses
 | Rule-Based + PhysicsJudge | 5 of 8 | 0 | 1 |
 | Gemini, first plan only | 5 of 8 | 0 | 1 |
 
-Full benchmark: [results/smoke](results/smoke/scoreboard.md).
+Per-system breakdown and plot: [results/smoke](results/smoke/scoreboard.md).
 
 ## The problem
 
