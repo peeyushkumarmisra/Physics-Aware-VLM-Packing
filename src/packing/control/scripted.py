@@ -6,6 +6,7 @@ Core:  corrected
 Shell: ScriptedGrasp.command (moves the state machine forward)
 """
 
+import math
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
@@ -42,6 +43,8 @@ class GraspGoal:
 
     pick_m: Vec3
     place_m: Vec3
+    # where the item passes the bag rim
+    entry_m: Vec3
     place_yaw_rad: float
     item_radius_m: float
     # wanted force per finger
@@ -93,10 +96,13 @@ class ScriptedGrasp:
         self._radius = self._open_radius
         self._speed, self._held_s = 0.0, 0.0
         self._tare_N, self._touch_z = 0.0, 0.0
-        pick, place = np.array(goal.pick_m), np.array(goal.place_m)
+        pick, place, entry = (np.array(p) for p in (goal.pick_m, goal.place_m, goal.entry_m))
         gate = np.array([pick[0], grasp.gate_y_m, grasp.travel_height_m])
         self._hover = np.array([pick[0], pick[1], grasp.hover_height_m])
-        self._above = np.array([place[0], place[1], grasp.travel_height_m])
+        self._above = np.array([entry[0], entry[1], grasp.travel_height_m])
+        # down past the rim, sideways to the slot, then straight down
+        beside = np.array([place[0], place[1], entry[2]])
+        self._inward = [entry, beside, place + np.array([0.0, 0.0, grasp.approach_height_m])]
         self._pick, self._place = pick, place
         self._path = [gate, self._hover]
         self._gate = gate
@@ -236,20 +242,32 @@ class ScriptedGrasp:
                 if arrived and len(self._path) > 1:
                     self._path.pop(0)
                 elif arrived and turned <= p.position_tolerance_m:
+                    self._path = list(self._inward)
                     self._enter(Phase.ENTER)
             case Phase.ENTER:
-                goal = self._place + np.array([0.0, 0.0, p.approach_height_m])
+                goal = self._path[0]
+                last = len(self._path) == 1
+                if last:
+                    # hold no side position, so that the item can slide along a wall
+                    goal = np.array([*sensed.reference_m[:2], goal[2]])
                 velocity, arrived = self._go(
                     sensed, goal, p.near_speed_m_per_s * ease, p.accel_m_per_s2
                 )
-                if arrived:
+                if last:
+                    velocity = velocity + self._give_way(sensed, self._place)
+                if arrived and not last:
+                    self._path.pop(0)
+                elif arrived:
                     self._tare_N = float(sensed.wrist_force_N[2])
                     self._enter(Phase.LOWER)
             case Phase.LOWER:
                 touch = abs(float(sensed.wrist_force_N[2]) - self._tare_N)
                 bottom = self._place[2] - p.overtravel_m
                 goal = np.array([*sensed.reference_m[:2], bottom])
-                speed = self.goal.approach_speed_m_per_s * ease
+                height = max(0.0, sensed.reference_m[2] - self._place[2] - p.touch_zone_m)
+                # fastest speed that can still brake to the touch speed
+                slow = math.sqrt(p.touch_speed_m_per_s**2 + 2 * p.contact_accel_m_per_s2 * height)
+                speed = min(self.goal.approach_speed_m_per_s, slow) * ease
                 velocity, arrived = self._go(sensed, goal, speed, p.contact_accel_m_per_s2)
                 velocity = velocity + self._give_way(sensed, self._place)
                 # after a warning a light touch is enough to stop pushing

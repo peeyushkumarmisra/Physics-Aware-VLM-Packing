@@ -366,7 +366,9 @@ def add_item(
         size=size,
         mass=profile.mass_kg,
         condim=solver.condim,
-        friction=solver.item_friction,
+        friction=(
+            solver.egg_friction if profile.cls is ItemClass.LOOSE_EGG else solver.item_friction
+        ),
         solref=item_solref(profile, solver),
         solimp=solver.solimp,
         rgba=COLORS[profile.cls],

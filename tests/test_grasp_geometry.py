@@ -10,10 +10,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from packing.control.geometry import Neighbor, best_yaw, finger_gap, follow, grip_force
-from packing.control.robot import Command, tool_rotation
-from packing.control.scripted import corrected
-from packing.schema import ItemClass, load_params
+from packing.control.geometry import (
+    Neighbor,
+    best_yaw,
+    entry_point,
+    finger_gap,
+    follow,
+    grip_force,
+)
+from packing.control.robot import Command, Sensed, tool_rotation
+from packing.control.scripted import GraspGoal, Phase, ScriptedGrasp, corrected
+from packing.schema import ItemClass, TargetPose, load_params
 from packing.sim.params import load_sim_params
 
 PATH = Path(__file__).parents[1] / "params.yaml"
@@ -77,6 +84,49 @@ def test_best_yaw_fits_a_can_into_a_corner():
     yaw, gap = best_yaw(x, y, OPEN, size, [], GRIPPER, GRASP, current_yaw=0.0)
     assert gap > 0
     assert abs(yaw) <= math.pi / GRIPPER.fingers + 1e-9
+
+
+def test_item_passes_the_rim_away_from_the_walls():
+    size, extents = PARAMS.bag_size_m, PARAMS.profiles[ItemClass.COKE_CAN].half_extents_m
+    corner = [s / 2 - CAN_RADIUS - PARAMS.planning.clearance_m for s in size[:2]]
+    x, y, z = entry_point(TargetPose(-corner[0], corner[1], extents[2]), extents, size, GRASP)
+    assert size[0] / 2 - abs(x) - CAN_RADIUS == pytest.approx(GRASP.entry_margin_m)
+    assert size[1] / 2 - abs(y) - CAN_RADIUS == pytest.approx(GRASP.entry_margin_m)
+    assert x < 0 < y
+    assert z - extents[2] < size[2]
+    assert entry_point(TargetPose(0.01, 0.0, 0.2), extents, size, GRASP)[:2] == (0.01, 0.0)
+
+
+def test_script_reaches_the_slot_and_touches_down_slowly():
+    # perfect robot without physics: it goes where it is told, and the floor pushes back
+    place, floor = np.array([-0.06, -0.04, 0.061]), 0.061
+    goal = GraspGoal(
+        (0.5, -0.3, 0.061), tuple(place), (-0.055, -0.035, 0.34), 0.0, 0.033, 2.0, 0.1
+    )
+    script, dt = ScriptedGrasp(goal, GRASP, GRIPPER), GRASP.control_dt_s
+    position, radius, yaw, grip = np.array([0.5, -0.28, 0.45]), 0.075, 0.0, 0.0
+    seen, speed, touch_speed = [], 0.0, math.inf
+    for _ in range(round(60 / dt)):
+        wrist = np.array([0.0, 0.0, 5.0 * float(position[2] <= floor)])
+        three, zero = np.ones(3), np.zeros(3)
+        sensed = Sensed(
+            position, position, yaw, radius * three, grip * three, np.zeros((3, 2)), wrist, zero
+        )
+        before = script.phase
+        command = script.command(sensed, False)
+        if before is Phase.LOWER and script.phase is Phase.RELEASE:
+            assert position == pytest.approx(place, abs=0.003)
+            touch_speed = speed
+        speed = float(np.linalg.norm(command.velocity_m_per_s))
+        position, yaw = position + command.velocity_m_per_s * dt, command.yaw_goal_rad
+        grip = command.grip_N or 0.0
+        radius = goal.item_radius_m if command.radius_m is None else command.radius_m
+        if script.phase not in seen:
+            seen.append(script.phase)
+        if script.phase is Phase.DONE:
+            break
+    assert script.completed and seen == list(Phase)
+    assert touch_speed <= GRASP.touch_speed_m_per_s + 1e-9
 
 
 def test_tool_points_down():

@@ -55,6 +55,14 @@ tunable: # :ST:
         gate_y_m: -0.28 # :SP:
         # final slow approach starts this far above the target
         approach_height_m: 0.03 # :SP:
+        # an item passes the bag rim this far from the walls, and moves to its slot once its bottom
+        # is this far below the rim
+        entry_margin_m: 0.012 # :SP:
+        entry_depth_m: 0.015 # :SP:
+        # the last bit before the expected touchdown is slow, because the arm pushes on until it
+        # feels the contact
+        touch_zone_m: 0.006 # :SP:
+        touch_speed_m_per_s: 0.025 # :SP:
         # search for the floor this far below the planned height
         overtravel_m: 0.006 # :SP:
         # extra opening around an item: before the grasp, and when letting go
@@ -178,6 +186,9 @@ fixed: # :ST:
         condim: 6 # :SP:
         # sliding, spinning (m), rolling (m)
         item_friction: [0.5, 0.005, 0.002] # :SP:
+        # an egg on its tip falls over on a hard flat floor. The high rolling friction stands for a
+        # soft bag bottom that holds it; this is an assumption, not a measurement
+        egg_friction: [0.5, 0.005, 0.008] # :SP:
     workcell: # :SP:
         source: estimate # :SP:
         # table top is z = 0

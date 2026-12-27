@@ -24,6 +24,7 @@ class SolverParams:
     solimp: tuple[float, ...]
     condim: int
     item_friction: Vec3
+    egg_friction: Vec3
 
 
 # TYPED
@@ -81,6 +82,10 @@ class GraspParams:
     travel_height_m: float
     gate_y_m: float
     approach_height_m: float
+    entry_margin_m: float
+    entry_depth_m: float
+    touch_zone_m: float
+    touch_speed_m_per_s: float
     overtravel_m: float
     open_margin_m: float
     release_margin_m: float

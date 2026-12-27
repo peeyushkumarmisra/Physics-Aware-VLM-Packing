@@ -1,7 +1,7 @@
 """
 geometry.py
 What:  Small pure calculations of the grasp: speed profile, grip force, room for the fingers.
-Core:  follow, grip_force, finger_gap, best_yaw
+Core:  follow, entry_point, grip_force, finger_gap, best_yaw
 Shell: none
 """
 
@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from packing.schema import ItemProfile, Vec3
+from packing.schema import ItemProfile, TargetPose, Vec3
 from packing.sim.params import GraspParams, GripperParams
 
 
@@ -44,6 +44,25 @@ def follow(
     braking = math.sqrt(2 * accel * distance)
     allowed = min(max_speed, braking, speed + accel * dt, distance / dt)
     return error_m / distance * allowed
+
+
+def entry_point(
+    target: TargetPose, half_extents_m: Vec3, bag_size_m: Vec3, grasp: GraspParams
+) -> Vec3:
+    """
+    Purpose:    Where an item passes the bag rim. Slots lie 2 mm from the wall, less than the
+                error of a grasp, so going straight down would catch the rim.
+    Input:      target slot and bag_size_m in the bag frame. half_extents_m of the item. grasp.
+    Output:     Item centre in the bag frame: beside the slot, away from the walls, with its
+                bottom just below the rim or at the approach height of a higher slot.
+    Complexity: O(1) time and memory.
+    Hazards:    Looks at walls only, not at neighbours that reach up to the rim.
+    """
+    radius, _, half_height = half_extents_m
+    room = [max(0.0, s / 2 - radius - grasp.entry_margin_m) for s in bag_size_m[:2]]
+    x, y = (max(-r, min(r, v)) for r, v in zip(room, (target.x, target.y), strict=True))
+    below_rim = bag_size_m[2] - grasp.entry_depth_m + half_height
+    return x, y, max(below_rim, target.z + grasp.approach_height_m)
 
 
 def grip_force(

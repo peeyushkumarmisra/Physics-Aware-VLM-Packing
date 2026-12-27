@@ -12,7 +12,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from packing.control.geometry import Neighbor, best_yaw, grip_force
+from packing.control.geometry import Neighbor, best_yaw, entry_point, grip_force
 from packing.control.observation import ACT_DIM, grasp_observation
 from packing.control.robot import Robot
 from packing.control.scripted import CONTACT_PHASES, GraspGoal, Phase, ScriptedGrasp, corrected
@@ -236,12 +236,17 @@ class GraspExecutor:
             self.robot.yaw_rad,
         )
         bag = self.world.frame.bag_pose
-        place = np.array(bag.position_m) + bag.rotation @ np.array([target.x, target.y, target.z])
+        entry = entry_point(target, profile.half_extents_m, self._params.bag_size_m, sim.grasp)
+        place, entry = (
+            np.array(bag.position_m) + bag.rotation @ np.array(point)
+            for point in ((target.x, target.y, target.z), entry)
+        )
         # items stand on the table, so the height comes from the data sheet, not the noisy camera
         pick_z = self._params.staging_area.center_m[2] + half_height
         goal = GraspGoal(
             pick_m=(step.pick.position_m[0], step.pick.position_m[1], pick_z),
             place_m=tuple(place.tolist()),
+            entry_m=tuple(entry.tolist()),
             place_yaw_rad=yaw,
             item_radius_m=radius,
             grip_N=grip_force(profile, sim.gripper, sim.grasp, self._params.gravity_m_per_s2),
