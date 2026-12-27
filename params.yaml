@@ -34,6 +34,36 @@ tunable: # :ST:
         source: estimate # :SP:
         # true limits per episode lie within nominal * (1 +/- spread)
         limit_spread: 0.15 # :SP:
+    # reinforcement learning of the grasp policy
+    rl: # :SP:
+        ppo: # :SP:
+            source: estimate # :SP:
+            hidden_sizes: [256, 256] # :SP:
+            # exploration noise as log of the standard deviation
+            init_log_std: -1.0 # :SP:
+            min_log_std: -3.0 # :SP:
+            max_log_std: 0.0 # :SP:
+            obs_clip: 10.0 # :SP:
+            # one process each; about 6 to 8 suit the 8-core laptop, fewer if memory runs out
+            num_envs: 6 # :SP:
+            steps_per_env: 256 # :SP:
+            epochs: 5 # :SP:
+            minibatches: 6 # :SP:
+            learning_rate: 0.0003 # :SP:
+            gamma: 0.99 # :SP:
+            gae_lambda: 0.95 # :SP:
+            clip_range: 0.2 # :SP:
+            value_coef: 0.5 # :SP:
+            entropy_coef: 0.001 # :SP:
+            max_grad_norm: 0.5 # :SP:
+            target_kl: 0.02 # :SP:
+            # upper bound of one run, not a promise that the policy is good by then
+            total_steps: 1000000 # :SP:
+            save_every_updates: 10 # :SP:
+            average_episodes: 100 # :SP:
+            # seeds below this are kept for evaluation
+            first_train_seed: 1000000 # :SP:
+            network_seed: 0 # :SP:
 # do not touch: physical constants, link lengths, sensor specs
 fixed: # :ST:
     # --- Project additions ---
