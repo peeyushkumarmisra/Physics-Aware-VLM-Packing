@@ -76,4 +76,22 @@ The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/m
 
 The JSON plan shipped with V1 is a handwritten example, not a Gemini answer. Item sizes, weights and force limits in `params.yaml` are estimates, not measurements.
 
+### V5: benchmark
+
+Every system packs the same fixed-seed orders. No API key or internet is needed.
+
+```bash
+export PYTHONPATH=src MUJOCO_GL=egl
+# pipeline check with made-up physics, writes to runs/ (not a result)
+python3 scripts/run_benchmark.py --executor standin --smoke
+# real benchmark in MuJoCo, writes results/scoreboard.{csv,md,svg}
+python3 scripts/run_benchmark.py --executor sim
+```
+
+New Gemini plans are needed only after the orders change. Put `GEMINI_API_KEY=...` into `.env` (Git ignores it), then:
+
+```bash
+python3 scripts/record_gemini_plans.py
+```
+
 <!-- End of project: add the demo GIF, results, and a link to docs/ARCHITECTURE.md -->
