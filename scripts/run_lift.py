@@ -3,16 +3,14 @@ run_lift.py
 What:  Lifts the packed demo bag once and logs what happened. With the simple moving handle, or
        with the arm. Optional live view and forced cinch.
 Core:  none
-Shell: show_live, main
+Shell: main
 """
 
 import argparse
 import logging
 import sys
-import time
 from pathlib import Path
 
-import mujoco.viewer
 import numpy as np
 
 ROOT = Path(__file__).parents[1]
@@ -27,39 +25,9 @@ from packing.sim.executor import GraspExecutor  # noqa: E402
 from packing.sim.lift_rig import LiftRig, load_rig_params, packed_items  # noqa: E402
 from packing.sim.params import load_sim_params  # noqa: E402
 from packing.sim.scene import build_scene  # noqa: E402
-from packing.sim.world import World  # noqa: E402
+from packing.sim.viewer import live_view  # noqa: E402
 
-FRAMES_PER_S = 60
 log = logging.getLogger("run_lift")
-
-
-def show_live(world: World) -> None:
-    """
-    Purpose:    Opens a window that follows every physics step.
-    Input:      world, before the lift.
-    Output:     None. Sets world.on_step.
-    Complexity: O(1) time and memory.
-    Hazards:    Needs a display. Slows the simulation to about real time.
-    """
-    viewer = mujoco.viewer.launch_passive(world.model, world.data)
-    steps_per_frame = max(1, round(1 / FRAMES_PER_S / world.model.opt.timestep))
-    start_s, count = time.time() - world.data.time, 0
-
-    def draw() -> None:
-        """
-        Purpose:    Draws about 60 pictures per simulated second and keeps to real time.
-        Input:      None.
-        Output:     None.
-        Complexity: O(geoms) time.
-        Hazards:    Does nothing once the window is closed.
-        """
-        nonlocal count
-        count += 1
-        if count % steps_per_frame == 0 and viewer.is_running():
-            viewer.sync()
-            time.sleep(max(0.0, start_s + world.data.time - time.time()))
-
-    world.on_step = draw
 
 
 def main() -> None:
@@ -93,16 +61,13 @@ def main() -> None:
         judge.start_episode(items, limits)
         scene = build_scene(params, sim, (), placed, add_bag=polybag_adder(bag))
         executor = GraspExecutor(params, sim, scene, judge, packed=placed, bag=bag, lift=lift)
-        if args.viewer:
-            show_live(executor.world)
-        outcome = executor.lift()
+        with live_view(executor.world, args.viewer):
+            outcome = executor.lift()
     else:
         rig = LiftRig(params, sim, bag, rig_params, placed, judge, limits)
         rig.settle()
-        rig.squeeze(args.squeeze)
-        if args.viewer:
-            show_live(rig.world)
-        result = rig.lift(lift)
+        with live_view(rig.world, args.viewer):
+            result = rig.lift(lift, args.squeeze)
         outcome = result.outcome
         log.info("phase      %s after %d yields", result.phase, result.yields)
         log.info("rise       %.3f m, peak pull %.1f N", result.rise_m, result.peak_pull_N)

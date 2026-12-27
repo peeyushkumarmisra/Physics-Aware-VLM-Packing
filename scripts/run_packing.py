@@ -2,17 +2,15 @@
 run_packing.py
 What:  Packs one five-item order in MuJoCo: plan, gate, scripted grasp, force monitor.
 Usage: PYTHONPATH=src python3 scripts/run_packing.py --seed 1
-       PYTHONPATH=src python3 scripts/run_packing.py --view
+       PYTHONPATH=src python3 scripts/run_packing.py --planner binary --view
        PYTHONPATH=src python3 scripts/run_packing.py --policy runs/grasp/best.pt
 Core:  none
 Shell: main
 """
 
 import argparse
-import time
 from pathlib import Path
 
-import mujoco.viewer
 import numpy as np
 
 from packing.judge import PhysicsJudge
@@ -22,12 +20,12 @@ from packing.planners.rule_based import RuleBasedPlanner
 from packing.schema import EpisodeStatus, Item, load_params, sample_true_limits
 from packing.sim.executor import make_executor
 from packing.sim.scene import staging_layout
+from packing.sim.viewer import live_view
 from packing.staging import observe
 
 ROOT = Path(__file__).parents[1]
 PLANNERS = {"rule": RuleBasedPlanner, "binary": BinaryFragilePlanner}
 SPACING_M = 0.15
-FRAMES_PER_S = 60
 
 
 def main() -> None:
@@ -51,25 +49,10 @@ def main() -> None:
     judge = PhysicsJudge(params)
     judge.start_episode(items, sample_true_limits(items, params.limit_spread, rng))
     executor = make_executor(params, staged, judge, args.policy)
-    world, viewer = executor.world, None
-    if args.view:
-        viewer = mujoco.viewer.launch_passive(world.model, world.data)
-        start, steps_per_frame = time.time(), round(1 / FRAMES_PER_S / world.model.opt.timestep)
-        count = 0
-
-        def show() -> None:
-            nonlocal count
-            count += 1
-            if count % steps_per_frame == 0:
-                viewer.sync()
-                time.sleep(max(0.0, start + world.data.time - time.time()))
-
-        world.on_step = show
     observed = observe(staged, params.staging, params.profiles, rng)
-    result = run_episode(observed, PLANNERS[args.planner](), params, judge, executor)
-    lifted = executor.lift() if result.status is EpisodeStatus.COMPLETE else None
-    if viewer is not None:
-        viewer.close()
+    with live_view(executor.world, args.view):
+        result = run_episode(observed, PLANNERS[args.planner](), params, judge, executor)
+        lifted = executor.lift() if result.status is EpisodeStatus.COMPLETE else None
     for step in result.steps:
         t = step.target
         print(f"{step.item.item_id:18s} -> x {t.x:.3f}  y {t.y:.3f}  z {t.z:.3f}")
@@ -77,7 +60,9 @@ def main() -> None:
         print(f"BROKEN {fault.item_id}: {fault.tripped_metric} {fault.value} > {fault.limit}")
     print(f"status {result.status}, not packed {list(result.skipped)}")
     print(f"warned {sorted(result.warned_item_ids)}")
-    if lifted is not None:
+    if lifted is None:
+        print("no lift: only a complete order is lifted")
+    else:
         print(f"lift {lifted.status}, completed {lifted.completed}, {lifted.duration_s:.1f} s")
         for fault in lifted.faults:
             print(f"BROKEN {fault.item_id}: {fault.tripped_metric} {fault.value} > {fault.limit}")

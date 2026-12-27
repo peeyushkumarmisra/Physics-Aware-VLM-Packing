@@ -61,7 +61,7 @@ Version 3, the polybag and the lift:
 PYTHONPATH=src python3 scripts/run_lift.py --viewer                     # lift the packed bag, no arm
 PYTHONPATH=src python3 scripts/run_lift.py --squeeze 3                  # forced cinch: does it give way?
 PYTHONPATH=src python3 scripts/run_lift.py --arm --viewer               # the arm lifts the bag
-PYTHONPATH=src python3 scripts/run_packing.py --view                    # pack one order, then lift it
+PYTHONPATH=src python3 scripts/run_packing.py --planner binary --view   # pack one order, then lift it
 ```
 
 The arm is the UR5e from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) at commit `fb36886`, with its licence in `src/packing/sim/assets/ur5e/LICENSE`.
