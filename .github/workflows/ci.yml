@@ -1,0 +1,67 @@
+# ci.yml: on every push, GitHub checks formatting and runs every test with MuJoCo.
+# --- Baseline ---
+name: CI # :ST:
+
+# pushes that only change Markdown (README, notes, logs) skip CI
+on: # :ST:
+    push: # :ST:
+        branches: ["**"] # :ST:
+        paths-ignore: ["**.md"] # :ST:
+    pull_request: # :ST:
+        paths-ignore: ["**.md"] # :ST:
+    # adds a "Run workflow" button in the Actions tab, for a manual run
+    workflow_dispatch: # :ST:
+
+# read-only access to the code is all CI needs
+permissions: # :ST:
+    contents: read # :ST:
+
+# a newer push cancels the older run that is still going
+concurrency: # :ST:
+    group: ci-${{ github.ref }} # :ST:
+    cancel-in-progress: true # :ST:
+
+jobs: # :ST:
+    # the same checks as the local commit hook, on every file
+    lint: # :ST:
+        name: Lint and format # :ST:
+        runs-on: ubuntu-24.04 # :ST:
+        timeout-minutes: 10 # :ST:
+        steps: # :ST:
+            -   uses: actions/checkout@v7 # :ST:
+            -   uses: actions/setup-python@v7 # :ST:
+                with: # :ST:
+                    python-version: "3.12" # :ST:
+            # installs the pre-commit version pinned in requirements.txt
+            -   run: pip install "$(grep -oE '^pre-commit==[^ ]+' requirements.txt)" # :ST:
+            -   run: pre-commit run --all-files --show-diff-on-failure # :ST:
+
+# --- Project additions ---
+    # MuJoCo, the planners, PhysicsJudge and the benchmark, on Python 3.12
+    test: # :SP:
+        name: Tests (MuJoCo) # :SP:
+        runs-on: ubuntu-24.04 # :SP:
+        timeout-minutes: 30 # :SP:
+        env: # :SP:
+            # draws the camera pictures without a screen or a graphics card
+            MUJOCO_GL: egl # :SP:
+        steps: # :SP:
+            # the UR5e meshes are stored in Git LFS
+            -   uses: actions/checkout@v7 # :SP:
+                with: # :SP:
+                    lfs: true # :SP:
+            -   uses: actions/setup-python@v7 # :SP:
+                with: # :SP:
+                    python-version: "3.12" # :SP:
+                    cache: pip # :SP:
+            -   name: Install OpenGL for headless rendering # :SP:
+                run: |
+                    sudo apt-get update -qq
+                    sudo apt-get install -y --no-install-recommends libegl1 libgl1 libgles2 libgl1-mesa-dri
+            # same pins as the dev container, with the CPU build of PyTorch: GitHub has no GPU
+            -   name: Install the pinned Python packages # :SP:
+                run: |
+                    sed 's#whl/cu126#whl/cpu#; s/+cu126/+cpu/' requirements.txt > /tmp/requirements-cpu.txt
+                    pip install -r /tmp/requirements-cpu.txt
+            -   name: Run the tests # :SP:
+                run: pytest -m "not gpu" -ra # :SP:

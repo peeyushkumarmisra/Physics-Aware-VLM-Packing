@@ -4,7 +4,7 @@ Gemini plans how to pack a bag of groceries, a physics check approves or refuses
 
 Built by Piyush Mishra. Building robots? [Message me on LinkedIn](https://www.linkedin.com/in/pkm29).
 
-![MuJoCo](https://img.shields.io/badge/MuJoCo-4.2-14432F) ![Python 3.12](https://img.shields.io/badge/Python-3.12-14432F) ![Gemini](https://img.shields.io/badge/planner-Gemini-B5532A) ![PyTorch](https://img.shields.io/badge/PyTorch-PPO-B5532A) [![MIT licence](https://img.shields.io/badge/licence-MIT-E3B94A)](LICENSE)
+[![CI](https://github.com/peeyushkumarmisra/Physics-Aware-VLM-Packing/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/peeyushkumarmisra/Physics-Aware-VLM-Packing/actions/workflows/ci.yml) ![MuJoCo](https://img.shields.io/badge/MuJoCo-4.2-14432F) ![Python 3.12](https://img.shields.io/badge/Python-3.12-14432F) ![Gemini](https://img.shields.io/badge/planner-Gemini-B5532A) ![PyTorch](https://img.shields.io/badge/PyTorch-PPO-B5532A) [![MIT licence](https://img.shields.io/badge/licence-MIT-E3B94A)](LICENSE)
 
 ![Demo: inputs, Gemini's two plans, packing and lift](media/demo.gif)
 
@@ -15,7 +15,7 @@ Built by Piyush Mishra. Building robots? [Message me on LinkedIn](https://www.li
 - **8 of 8 orders completed**, up from 5 of 8, once refused plans went back to Gemini
 - **Zero broken items** across all 40 benchmark runs
 - **96% grasp success** over 200 grasps
-- 411 passing tests
+- 423 passing tests
 
 | System, same 8 orders of five items | Complete orders | Broken items | Orders with a warning |
 |---|---:|---:|---:|
