@@ -10,6 +10,14 @@ Built by Piyush Mishra. Building robots? [Message me on LinkedIn](https://www.li
 
 [Watch the full video](media/demo.mp4) · [How the code fits together](docs/ARCHITECTURE.md) · [Design decisions](docs/decisions) · [Run it](#run-it)
 
+## The tripwire
+
+Before the arm moves, every placement is checked for space, crushing, tipping and hard landings. If the plan fails, Gemini hears why and plans again. While the arm moves, a force monitor stops it if an item breaks.
+
+[![Tripwire 1 of 5. AI proposes, physics checks, robot acts, sensors report. This project asks: Does the plan fit? Will the egg survive?](media/tripwire.png)](https://github.com/peeyushkumarmisra)
+
+One of five projects that guard the same loop: **Packing** · [VLA](https://github.com/peeyushkumarmisra/VLA-Visual-Haptics) · [Ten controllers](https://github.com/peeyushkumarmisra/Fault-Tolerant-Controllers-Broken-Elbow) · [Navigation](https://github.com/peeyushkumarmisra/Autonomous-Navigation-Security) · [Dissertation](https://github.com/peeyushkumarmisra/Physics-Informed-Manipulator-IDS)
+
 ## Results (MuJoCo)
 
 - **8 of 8 orders completed**, up from 5 of 8, once refused plans went back to Gemini
