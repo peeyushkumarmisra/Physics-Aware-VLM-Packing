@@ -1,7 +1,7 @@
 """
 shapes.py
 What:  Size and turn of an item that may stand, lie or lean. Yaw and tilt are as in schema.py.
-Core:  rotation, is_disc, has_flat_top, half_box, stable_tilt
+Core:  rotation, lean_of, is_disc, has_flat_top, half_box, stable_tilt
 Shell: none
 """
 
@@ -31,6 +31,23 @@ def rotation(yaw_rad: float, tilt_rad: float) -> np.ndarray:
             [-sin_tilt, 0.0, cos_tilt],
         ]
     )
+
+
+def lean_of(turn: np.ndarray) -> tuple[float, float]:
+    """
+    Purpose:    Reads yaw and tilt back from a measured or simulated turn.
+    Input:      turn (3, 3) float64, item to world.
+    Output:     yaw and tilt in rad, as rotation() takes them. Tilt is 0 to LYING_RAD.
+    Complexity: O(1) time and memory.
+    Hazards:    The yaw of an item that stands almost upright is mostly noise. Leaves out the
+                spin about the item's own axis.
+    """
+    axis = turn[:, 2] if turn[2, 2] >= 0 else -turn[:, 2]
+    x, y, z = axis.tolist()
+    level = math.hypot(x, y)
+    if level == 0:
+        return math.atan2(turn[1, 0], turn[0, 0]), 0.0
+    return math.atan2(y, x), math.atan2(level, z)
 
 
 def is_disc(profile: ItemProfile, tilt_rad: float) -> bool:

@@ -1,7 +1,7 @@
 """
 geometry.py
 What:  Small pure calculations of the grasp: speed profile, grip force, room for the fingers.
-Core:  follow, entry_point, grip_force, finger_gap, best_yaw
+Core:  follow, neighbor_circles, entry_point, grip_force, finger_gap, best_yaw
 Shell: none
 """
 
@@ -11,12 +11,14 @@ from typing import NamedTuple
 
 import numpy as np
 
-from packing.schema import ItemProfile, TargetPose, Vec3
+from packing.schema import ItemProfile, PlacedItem, Shape, TargetPose, Vec3
 from packing.sim.params import GraspParams, GripperParams
+
+CIRCLES_PER_RADIUS = 2
 
 
 class Neighbor(NamedTuple):
-    """Upright round item in the bag, seen from above, in the bag frame."""
+    """Round item in the bag, or a slice of a lying one, from above, in the bag frame."""
 
     x: float
     y: float
@@ -45,20 +47,45 @@ def follow(
     return error_m / distance * allowed
 
 
+def neighbor_circles(placed: PlacedItem) -> list[Neighbor]:
+    """
+    Purpose:    Lets finger_gap() see lying items, although it only knows circles.
+    Input:      placed, item at its pose in the bag.
+    Output:     One circle for a standing item, else a row of circles along its axis.
+    Complexity: O(length / radius) time and memory.
+    Hazards:    Covers the corners of a lying can, so it reaches one radius past both ends and
+                there says "blocked" too early. Between two circles it misses about 1 mm.
+    """
+    pose, (radius, _, half_length) = placed.pose, placed.item.profile.half_extents_m
+    if placed.item.profile.shape is not Shape.CYLINDER:
+        half_length = max(half_length - radius, 0.0)
+    reach = half_length * math.sin(pose.tilt_rad)
+    count = 1 + math.ceil(2 * reach * CIRCLES_PER_RADIUS / radius)
+    along_x, along_y = math.cos(pose.yaw), math.sin(pose.yaw)
+    return [
+        Neighbor(pose.x + step * along_x, pose.y + step * along_y, radius)
+        for step in np.linspace(-reach, reach, count).tolist()
+    ]
+
+
 def entry_point(
     target: TargetPose, half_extents_m: Vec3, bag_size_m: Vec3, grasp: GraspParams
 ) -> Vec3:
     """
     Purpose:    Where an item passes the bag rim. Slots lie about as close to the wall as the
                 error of a grasp, so going straight down would catch the rim.
-    Input:      target slot and bag_size_m in the bag frame. half_extents_m of the item. grasp.
+    Input:      target slot and bag_size_m in the bag frame. half_extents_m of the item as it
+                is turned, from half_box(). grasp.
     Output:     Item centre in the bag frame: beside the slot, away from the walls, with its
                 bottom just below the rim or at the approach height of a higher slot.
     Complexity: O(1) time and memory.
     Hazards:    Looks at walls only, not at neighbours that reach up to the rim.
     """
-    radius, _, half_height = half_extents_m
-    room = [max(0.0, s / 2 - radius - grasp.entry_margin_m) for s in bag_size_m[:2]]
+    *halves, half_height = half_extents_m
+    room = [
+        max(0.0, size / 2 - half - grasp.entry_margin_m)
+        for size, half in zip(bag_size_m, halves, strict=False)
+    ]
     x, y = (max(-r, min(r, v)) for r, v in zip(room, (target.x, target.y), strict=True))
     below_rim = bag_size_m[2] - grasp.entry_depth_m + half_height
     return x, y, max(below_rim, target.z + grasp.approach_height_m)

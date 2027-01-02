@@ -17,10 +17,12 @@ from packing.control.geometry import (
     finger_gap,
     follow,
     grip_force,
+    neighbor_circles,
 )
 from packing.control.robot import Command, Sensed, tool_rotation
 from packing.control.scripted import GraspGoal, Phase, ScriptedGrasp, corrected
-from packing.schema import TargetPose, load_params
+from packing.schema import Item, PlacedItem, TargetPose, load_params
+from packing.shapes import LYING_RAD, half_box
 from packing.sim.params import load_sim_params
 
 PATH = Path(__file__).parents[1] / "params.yaml"
@@ -78,6 +80,19 @@ def test_finger_gap_sees_walls_and_neighbors():
     assert blocked < 0 < turned
 
 
+def test_standing_neighbor_is_one_circle_and_a_lying_one_a_row():
+    can, half_length = Item("coke_can_01", PARAMS.profiles["coke_can"]), 0.061
+    standing = neighbor_circles(PlacedItem(can, TargetPose(0.02, 0.01, 0.061)))
+    assert standing == [Neighbor(0.02, 0.01, CAN_RADIUS)]
+    lying = TargetPose(0.02, 0.01, CAN_RADIUS, math.pi / 2, LYING_RAD)
+    row = neighbor_circles(PlacedItem(can, lying))
+    assert [c.x for c in row] == pytest.approx([0.02] * len(row))
+    assert row[0].y == pytest.approx(0.01 - half_length)
+    assert row[-1].y == pytest.approx(0.01 + half_length)
+    steps = [b.y - a.y for a, b in zip(row, row[1:], strict=False)]
+    assert min(steps) > 0 and max(steps) <= CAN_RADIUS / 2 + 1e-9
+
+
 def test_best_yaw_fits_a_can_into_a_corner():
     size, clearance = PARAMS.bag_size_m, PARAMS.planning.clearance_m
     x, y = (s / 2 - CAN_RADIUS - clearance for s in size[:2])
@@ -95,6 +110,15 @@ def test_item_passes_the_rim_away_from_the_walls():
     assert x < 0 < y
     assert z - extents[2] < size[2]
     assert entry_point(TargetPose(0.01, 0.0, 0.2), extents, size, GRASP)[:2] == (0.01, 0.0)
+
+
+def test_a_lying_item_passes_the_rim_with_its_whole_length():
+    size = PARAMS.bag_size_m
+    half = half_box(PARAMS.profiles["coke_can"], 0.0, LYING_RAD)
+    x, y, z = entry_point(TargetPose(0.035, 0.043, 0.033, 0.0, LYING_RAD), half, size, GRASP)
+    # half bag - half can - margin: 100 - 61 - 12 and 80 - 33 - 12 mm
+    assert (x, y) == pytest.approx((0.027, 0.035))
+    assert z == pytest.approx(size[2] - GRASP.entry_depth_m + CAN_RADIUS)
 
 
 def test_script_reaches_the_slot_and_touches_down_slowly():

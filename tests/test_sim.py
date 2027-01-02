@@ -15,11 +15,13 @@ from packing.schema import (
     Item,
     PackStep,
     PlacedItem,
+    StagedItem,
     Status,
     TargetPose,
     load_params,
     sample_true_limits,
 )
+from packing.shapes import rotation
 from packing.sim.executor import make_executor
 from packing.sim.params import load_sim_params
 from packing.sim.scene import build_scene, item_solref, staging_layout
@@ -72,6 +74,19 @@ def test_resting_item_weighs_m_g_and_stays_calm(cls):
     assert sum(c.normal_force_N for c in contacts) == pytest.approx(weight, rel=0.05)
     assert {c.source for c in contacts} == {ContactSource.CONTAINER}
     assert all(r.status is Status.OK for r in results)
+
+
+def test_scene_and_world_keep_yaw_and_tilt():
+    can, egg, yaw, tilt = item("coke_can"), item("loose_egg"), 0.6, 0.5
+    staged = [StagedItem(can, (0.5, -0.35, 0.1), yaw, tilt)]
+    packed = [PlacedItem(egg, TargetPose(0, 0, 0.1, yaw, tilt))]
+    scene = build_scene(PARAMS, SIM, staged, packed, with_arm=False)
+    world = World(scene, judge_for([can, egg]))
+    for thing in (can, egg):
+        turn = world.frame.poses[thing.item_id].rotation
+        np.testing.assert_allclose(turn, rotation(yaw, tilt), atol=1e-9)
+        seen = world.staged_item(thing.item_id)
+        assert (seen.yaw_rad, seen.tilt_rad) == pytest.approx((yaw, tilt))
 
 
 def test_stacked_items_see_each_other():

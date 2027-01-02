@@ -5,7 +5,6 @@ Core:  none
 Shell: World.step, World.staged_item, check_solver
 """
 
-import math
 from collections.abc import Callable
 
 import mujoco
@@ -13,6 +12,7 @@ import mujoco
 from packing.halt import EmergencyHalt, Phase
 from packing.judge import PhysicsJudge
 from packing.schema import MonitorResult, StagedItem
+from packing.shapes import lean_of
 from packing.sim.scene import Scene
 from packing.sim.sensors import SensorAdapter, SensorFrame
 
@@ -91,10 +91,9 @@ class World:
         """
         Purpose:    Pose source behind StagingView, which refuses everything but staged items.
         Input:      item_id.
-        Output:     StagedItem at its true world pose.
+        Output:     StagedItem at its true world pose, with the tilt it really has.
         Complexity: O(1) time and memory.
         Hazards:    Reads any item, also one in the bag. Give planners and control the view.
         """
         pose = self.frame.poses[item_id]
-        yaw = math.atan2(pose.rotation[1, 0], pose.rotation[0, 0])
-        return StagedItem(self.scene.items[item_id], pose.position_m, yaw)
+        return StagedItem(self.scene.items[item_id], pose.position_m, *lean_of(pose.rotation))

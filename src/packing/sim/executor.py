@@ -14,7 +14,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from packing.control.geometry import Neighbor, best_yaw, entry_point, grip_force
+from packing.control.geometry import best_yaw, entry_point, grip_force, neighbor_circles
 from packing.control.lift import LiftParams, load_lift_params
 from packing.control.observation import ACT_DIM, grasp_observation
 from packing.control.robot import Robot
@@ -38,6 +38,7 @@ from packing.schema import (
     Status,
     StepOutcome,
 )
+from packing.shapes import half_box
 from packing.sim.arm_lift import lift_with_arm, polybag_adder
 from packing.sim.bag import BagParams, bag_weight, load_bag_params
 from packing.sim.params import DEFAULT_PARAMS_PATH, SimParams, load_sim_params
@@ -282,16 +283,21 @@ class GraspExecutor:
         Complexity: As best_yaw().
         Hazards:    Uses planned slots of earlier items, never their real poses in the bag. Items
                     stand on the table, so the pick height comes from the data sheet, not from
-                    the noisy camera.
+                    the noisy camera. ValueError for an item that lies: the script can only
+                    grasp standing ones so far.
         """
         sim, profile = self._sim, step.item.profile
         radius, _, half_height = profile.half_extents_m
         target = step.target
+        # CONTRACT
+        if target.tilt_rad > 0:
+            raise ValueError(f"{step.item.item_id} lies; the grasp only works on standing items")
         finger_bottom = target.z - sim.gripper.pad_half_height_m
         neighbors = [
-            Neighbor(p.pose.x, p.pose.y, p.item.profile.half_extents_m[0])
+            circle
             for p in self._placed
-            if p.pose.z + p.item.profile.half_extents_m[2] > finger_bottom
+            if p.pose.z + half_box(p.item.profile, p.pose.yaw, p.pose.tilt_rad)[2] > finger_bottom
+            for circle in neighbor_circles(p)
         ]
         yaw, _ = best_yaw(
             target.x,

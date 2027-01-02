@@ -10,7 +10,15 @@ import numpy as np
 import pytest
 
 from packing.schema import load_params
-from packing.shapes import LYING_RAD, half_box, has_flat_top, is_disc, rotation, stable_tilt
+from packing.shapes import (
+    LYING_RAD,
+    half_box,
+    has_flat_top,
+    is_disc,
+    lean_of,
+    rotation,
+    stable_tilt,
+)
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
 CAN, EGG, ONION = (PARAMS.profiles[cls] for cls in ("coke_can", "loose_egg", "onion"))
@@ -24,6 +32,13 @@ def test_rotation_leans_the_axis_towards_yaw():
     np.testing.assert_allclose(turn[:, 2], axis, atol=1e-12)
     np.testing.assert_allclose(turn @ turn.T, np.eye(3), atol=1e-12)
     assert np.linalg.det(turn) == pytest.approx(1)
+
+
+def test_yaw_and_tilt_are_read_back_whichever_end_is_up():
+    turn, upside_down = rotation(0.7, 0.4), np.diag([1.0, -1.0, -1.0])
+    assert lean_of(turn) == pytest.approx((0.7, 0.4))
+    assert lean_of(turn @ upside_down) == pytest.approx((0.7, 0.4))
+    assert lean_of(rotation(0.7, 0.0)) == pytest.approx((0.7, 0.0))
 
 
 @pytest.mark.parametrize("cls", list(PARAMS.profiles))

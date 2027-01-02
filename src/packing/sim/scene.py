@@ -333,11 +333,17 @@ def _add_arm(spec: mujoco.MjSpec, sim: SimParams, visuals: bool) -> None:
 
 
 def add_item(
-    spec: mujoco.MjSpec, item: Item, position_m: Vec3, yaw_rad: float, solver: SolverParams
+    spec: mujoco.MjSpec,
+    item: Item,
+    position_m: Vec3,
+    yaw_rad: float,
+    tilt_rad: float,
+    solver: SolverParams,
 ) -> None:
     """
     Purpose:    One free rigid item from a single analytic shape.
-    Input:      spec to edit. item. position_m and yaw_rad in the world frame. solver settings.
+    Input:      spec to edit. item. position_m, yaw_rad and tilt_rad in the world frame. solver
+                settings.
     Output:     None. Adds a body and a geom, both named item_id.
     Complexity: O(1) time and memory.
     Hazards:    An item_id used twice fails when the model is compiled. MuJoCo wants radius and
@@ -346,10 +352,16 @@ def add_item(
     profile = item.profile
     a, _, c = profile.half_extents_m
     size = (a, c, 0) if profile.shape is Shape.CYLINDER else profile.half_extents_m
+    half_yaw, half_tilt = yaw_rad / 2, tilt_rad / 2
     body = spec.worldbody.add_body(
         name=item.item_id,
         pos=position_m,
-        quat=(math.cos(yaw_rad / 2), 0, 0, math.sin(yaw_rad / 2)),
+        quat=(
+            math.cos(half_yaw) * math.cos(half_tilt),
+            -math.sin(half_yaw) * math.sin(half_tilt),
+            math.cos(half_yaw) * math.sin(half_tilt),
+            math.sin(half_yaw) * math.cos(half_tilt),
+        ),
     )
     body.add_freejoint()
     body.add_geom(
@@ -396,7 +408,7 @@ def build_scene(
                 lie in the bag. add_bag, function that adds the polybag with a body named
                 "bag"; None adds the rigid test box. visuals, False leaves out the arm meshes.
                 with_arm, False gives table, bag and items only, for the physics checks.
-                egg_cups, False leaves out the rings that hold staged eggs upright.
+                egg_cups, False leaves out the rings that hold standing staged eggs.
     Output:     Scene.
     Complexity: O(items) time and memory, plus the arm.
     Hazards:    ValueError from MuJoCo if two items share an item_id.
@@ -421,16 +433,16 @@ def build_scene(
     else:
         add_bag(spec)
     for entry in staged:
-        add_item(spec, entry.item, entry.position_m, entry.yaw_rad, sim.solver)
+        add_item(spec, entry.item, entry.position_m, entry.yaw_rad, entry.tilt_rad, sim.solver)
         profile = entry.item.profile
-        if egg_cups and profile.cls == "loose_egg":
+        if egg_cups and profile.cls == "loose_egg" and entry.tilt_rad == 0:
             radius = egg_cup_radius(profile, cell)
             _add_egg_cup(spec, entry.item.item_id, entry.position_m, radius, cell)
     bag = spec.body(TEST_BOX if add_bag is None else POLYBAG)
     for entry in packed:
         pose = entry.pose
         position = tuple(np.add(bag.pos, (pose.x, pose.y, pose.z)).tolist())
-        add_item(spec, entry.item, position, pose.yaw, sim.solver)
+        add_item(spec, entry.item, position, pose.yaw, pose.tilt_rad, sim.solver)
     model = spec.compile()
     items = {entry.item.item_id: entry.item for entry in (*staged, *packed)}
     return Scene(
