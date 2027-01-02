@@ -24,6 +24,7 @@ def observe(
     Input:      staged, true items in the world frame. params, noise levels. profiles, used when
                 a label is swapped. rng, seeded per episode.
     Output:     Same items and ids, same order, with noisy x, y, z, yaw and maybe a wrong class.
+                The tilt is passed on without noise.
     Complexity: O(n) time, O(n) memory.
     Hazards:    A swapped label also swaps the profile the planner and evaluate_plan() see.
                 Keep the true items for the simulator and for step_monitor().
@@ -38,5 +39,5 @@ def observe(
         others = sorted(profiles.keys() - {true.item.profile.cls})
         other = profiles[others[rng.integers(len(others))]]
         item = replace(true.item, profile=other) if swapped else true.item
-        seen.append(StagedItem(item, tuple(position.tolist()), yaw))
+        seen.append(StagedItem(item, tuple(position.tolist()), yaw, true.tilt_rad))
     return tuple(seen)

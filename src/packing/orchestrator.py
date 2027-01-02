@@ -59,7 +59,8 @@ def _first_approved(
     """
     item, vetoes = staged.item, []
     speeds = params.planning.approach_speeds_m_per_s
-    for pose in candidate_poses(item, bag, params.planning, no_stack_on):
+    slots = candidate_poses(item, bag, params.planning, no_stack_on, staged.tilt_rad)
+    for pose in slots:
         for speed in speeds:
             if judge is None:
                 return PackStep(item, staged, pose, speed), vetoes

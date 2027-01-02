@@ -3,6 +3,7 @@ test_orchestrator.py
 What:  Checks the VETO cascade order and halts with scripted fakes.
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -168,3 +169,13 @@ def test_duplicate_ids_are_refused():
 def test_plan_with_wrong_items_is_refused(order):
     with pytest.raises(PlannerError, match="does not match"):
         orchestrator.run_episode(staged(*"ab"), FakePlanner(order), PARAMS)
+
+
+def test_placer_hears_how_the_item_lies(monkeypatch):
+    heard = []
+    monkeypatch.setattr(
+        orchestrator, "candidate_poses", lambda *args: heard.append(args[-1]) or iter(SLOTS)
+    )
+    lying = replace(staged("a")[0], tilt_rad=1.5)
+    orchestrator.run_episode([lying], FakePlanner("a"), PARAMS)
+    assert heard == [lying.tilt_rad]

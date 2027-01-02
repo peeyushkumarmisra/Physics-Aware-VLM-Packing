@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from packing.judge import PhysicsJudge
+from packing.placer import candidate_poses
 from packing.schema import (
     BagState,
     BodyPose,
@@ -28,6 +29,7 @@ from packing.schema import (
     VetoReason,
     load_params,
 )
+from packing.shapes import LYING_RAD, half_box
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
 GRAVITY = PARAMS.gravity_m_per_s2
@@ -70,6 +72,11 @@ def height_of(item):
 
 def put(item, bottom=0.0, x=0.0, y=0.0):
     return PlacedItem(item, TargetPose(x, y, bottom + item.profile.half_extents_m[2]))
+
+
+def lay(item, bottom=0.0, x=0.0, y=0.0, yaw=0.0, tilt=LYING_RAD):
+    half_height = half_box(item.profile, yaw, tilt)[2]
+    return PlacedItem(item, TargetPose(x, y, bottom + half_height, yaw, tilt))
 
 
 def gate(new, placed=(), speed=NORMAL_SPEED, params=PARAMS):
@@ -249,6 +256,48 @@ def test_impact_can_break_the_item_below():
     series = k_can * k_tomato / (k_can + k_tomato)
     # rise longer than the window: v * sqrt(k * m) / (pi / 2 * sqrt(m / k))
     assert decision.value == pytest.approx(0.7 * series * 2 / math.pi)
+
+
+def test_a_lying_item_needs_its_whole_length():
+    assert gate(lay(CAN)).approved
+    decision = gate(lay(CAN, y=0.03, yaw=math.pi / 2))
+    assert decision.reason is VetoReason.OUT_OF_BOUNDS
+    assert (decision.value, decision.limit) == pytest.approx((0.03 + 0.061, 0.08))
+
+
+def test_a_leaning_item_is_refused_but_a_ball_cannot_lean():
+    decision = gate(lay(CAN, tilt=0.8))
+    assert (decision.reason, decision.item_id) == (VetoReason.UNSTABLE_SUPPORT, CAN.item_id)
+    assert decision.value == pytest.approx(math.pi / 2 - 0.8)
+    assert decision.limit == PARAMS.planning.max_lean_rad
+    assert gate(lay(ONION, tilt=0.8)).approved
+
+
+def test_one_lying_can_carries_nothing_and_a_standing_roll_carries_it():
+    on_can = gate(put(EGG, 2 * CAN.profile.half_extents_m[0]), [lay(CAN)])
+    assert (on_can.reason, on_can.value) == (VetoReason.UNSTABLE_SUPPORT, 0.0)
+    assert gate(lay(CAN, height_of(ROLL)), [put(ROLL)]).approved
+
+
+@pytest.mark.parametrize("tilt", [0.0, LYING_RAD], ids=["standing", "lying"])
+def test_an_egg_is_weaker_across_its_axis(tilt):
+    nominal = replace(EGG.profile.nominal_limits, max_peak_contact_force_N=HUGE)
+    egg = Item(EGG.item_id, replace(EGG.profile, nominal_limits=nominal, mass_kg=1.0))
+    decision = gate(lay(egg, tilt=tilt))
+    strength = nominal.max_lateral_normal_force_N if tilt else nominal.max_axial_normal_force_N
+    assert decision.reason is VetoReason.STACK_OVERLOAD
+    assert decision.value == pytest.approx(GRAVITY)
+    assert decision.limit == pytest.approx(EGG.profile.soft_ratio * strength)
+
+
+@pytest.mark.parametrize("item", [CAN, EGG], ids=lambda i: i.item_id)
+def test_placer_and_judge_agree_on_lying_items(item):
+    bag = BagState(PARAMS.bag_size_m, (put(ROLL),))
+    poses = list(candidate_poses(item, bag, PARAMS.planning, tilt_rad=LYING_RAD))
+    assert poses
+    geometry = {VetoReason.OUT_OF_BOUNDS, VetoReason.UNSTABLE_SUPPORT}
+    for pose in poses:
+        assert gate(PlacedItem(item, pose), bag.placed).reason not in geometry
 
 
 def test_first_broken_rule_is_reported():

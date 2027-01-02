@@ -76,3 +76,8 @@ def test_truth_is_unchanged():
     truth, before = list(TRUTH), deepcopy(TRUTH)
     assert look(replace(PARAMS.staging, label_noise_prob=1.0), staged=truth) != before
     assert tuple(truth) == before
+
+
+def test_tilt_is_passed_on():
+    lying = replace(TRUTH[0], tilt_rad=1.5)
+    assert look(PARAMS.staging, staged=[lying])[0].tilt_rad == lying.tilt_rad

@@ -13,6 +13,7 @@ import pytest
 
 from packing.placer import candidate_poses, packing_density_pct
 from packing.schema import BagState, Item, TargetPose, load_params
+from packing.shapes import LYING_RAD, half_box
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
 PLANNING = PARAMS.planning
@@ -37,8 +38,8 @@ FIVE = [_item(cls) for cls in PARAMS.profiles]
 LONG = _item("onion", half_extents_m=(0.06, 0.03, 0.03))
 
 
-def _slots(item, bag, params=PLANNING, no_stack_on=()):
-    return list(candidate_poses(item, bag, params, no_stack_on))
+def _slots(item, bag, params=PLANNING, no_stack_on=(), tilt_rad=0.0):
+    return list(candidate_poses(item, bag, params, no_stack_on, tilt_rad))
 
 
 def _half(item):
@@ -219,3 +220,45 @@ def test_density_matches_a_hand_calculation():
     bag = bag.with_item(egg, TargetPose(0.0, 0.0, 0.151))
     # (417.386 + 58.794) cm^3 / (20 cm * 16 cm * 18 cm)
     assert packing_density_pct(bag) == pytest.approx(8.267, abs=1e-3)
+
+
+def test_a_lying_can_stays_lying_along_either_wall():
+    slots = _slots(CAN, EMPTY, tilt_rad=LYING_RAD)
+    assert {s.yaw for s in slots} == set(PLANNING.yaw_candidates_rad)
+    assert {s.tilt_rad for s in slots} == {LYING_RAD}
+    for s in slots:
+        half = half_box(CAN.profile, s.yaw, s.tilt_rad)
+        assert s.z == pytest.approx(_half(CAN)[0])
+        for centre, reach, size in zip((s.x, s.y), half, EMPTY.size_m, strict=False):
+            assert abs(centre) + reach + PLANNING.clearance_m <= size / 2 + TOLERANCE_M
+
+
+def test_a_slight_lean_changes_no_slot_and_a_strong_one_has_none():
+    assert _slots(CAN, EMPTY, tilt_rad=PLANNING.max_lean_rad / 2) == _slots(CAN, EMPTY)
+    assert _slots(CAN, EMPTY, tilt_rad=math.pi / 4) == []
+
+
+def test_nothing_rests_on_one_lying_can():
+    radius, _, hz = _half(CAN)
+    room = 4 * PLANNING.clearance_m
+    tight = BagState((2 * hz + room, 2 * radius + room, EMPTY.size_m[2]))
+    lying = _slots(CAN, tight, tilt_rad=LYING_RAD)[0]
+    assert _slots(EGG, tight.with_item(CAN, lying)) == []
+
+
+def test_a_lying_can_fits_on_a_standing_roll():
+    bag = EMPTY.with_item(PAPER, TargetPose(0.0, 0.0, _half(PAPER)[2]))
+    slots = _slots(CAN, bag, tilt_rad=LYING_RAD)
+    on_top = [s for s in slots if s.z > _half(PAPER)[2]]
+    assert on_top
+    assert on_top[0].z == pytest.approx(2 * _half(PAPER)[2] + _half(CAN)[0])
+    # the floor beside the roll is too narrow: 45 mm to the wall for a can of 66 mm
+    assert on_top == slots
+
+
+def test_density_uses_the_height_of_a_lying_item():
+    radius, _, hz = _half(CAN)
+    bag = EMPTY.with_item(CAN, TargetPose(0.0, 0.0, radius, 0.0, LYING_RAD))
+    length, width, _ = EMPTY.size_m
+    share = math.pi * radius**2 * 2 * hz / (length * width * 2 * radius)
+    assert packing_density_pct(bag) == pytest.approx(100 * share)

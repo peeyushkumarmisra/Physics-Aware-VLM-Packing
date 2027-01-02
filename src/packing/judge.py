@@ -4,9 +4,9 @@ What:  PhysicsJudge: gates each placement before motion, watches contact forces 
 Core:  evaluate_plan and its checks (_bounds_excess, _support_excess, _stack_excess,
        _impact_excess); _measure, _windowed, _main_source and _escaped for the monitor
 Shell: start_episode, step_monitor (both change the judge's own per-episode memory)
-Shapes: every item class is round seen from above, so a footprint is a disc of radius
-        half_extents x and yaw does not matter. Round tops count as flat over that whole disc,
-        but one round top alone never carries an item.
+Shapes: a standing item is a disc seen from above, of radius half_extents x. A lying one counts as
+        the box around it. Round tops count as flat over the whole footprint, but one round top
+        alone never carries an item, and a lying can is round on top.
 Constants: heights closer than FLOAT_TOL_M count as equal, because that is float32 rounding.
         COM_SUPPORT_RATIO is geometry, not tunable: support on at least half a disc always
         reaches its centre. SINGLE_CONTACT metrics are judged by the worst single contact; all
@@ -41,6 +41,7 @@ from packing.schema import (
     Vec3,
     VetoReason,
 )
+from packing.shapes import LYING_RAD, half_box, has_flat_top, is_disc
 
 FLOAT_TOL_M = float(np.finfo(np.float32).eps)
 COM_SUPPORT_RATIO = 0.5
@@ -107,6 +108,32 @@ def _broken(item: Item, loads: Mapping[Metric, float], resting: bool = False) ->
             yield _Excess(item.item_id, value, allowed)
 
 
+def _half_box(placed: PlacedItem) -> Vec3:
+    """
+    Purpose:    Short form of half_box() for an item at its pose.
+    Input:      placed.
+    Output:     Half sizes in m along bag x, y and z.
+    Complexity: O(1) time, O(1) memory.
+    Hazards:    None.
+    """
+    return half_box(placed.item.profile, placed.pose.yaw, placed.pose.tilt_rad)
+
+
+def _by_direction(force: float, tilt_rad: float) -> dict[Metric, float]:
+    """
+    Purpose:    An egg is strong along its axis and weak across it, so its tilt decides.
+    Input:      force in N, vertical. tilt_rad of the item that takes it.
+    Output:     The whole force, and its parts along and across the item's axis, in N.
+    Complexity: O(1) time, O(1) memory.
+    Hazards:    None.
+    """
+    return {
+        Metric.TOTAL_NORMAL: force,
+        Metric.AXIAL_NORMAL: force * math.cos(tilt_rad),
+        Metric.LATERAL_NORMAL: force * math.sin(tilt_rad),
+    }
+
+
 def _segment_area(radius: float, other: float, distance: float) -> float:
     """
     Purpose:    One of the two circle segments that form the overlap of two discs.
@@ -124,10 +151,17 @@ def _overlap_ratio(upper: PlacedItem, lower: PlacedItem) -> float:
     """
     Purpose:    How much of an item rests on the one below; also splits its weight.
     Input:      upper, lower, two placed items.
-    Output:     Area shared by the two footprint discs / area of the upper disc, 0 to 1.
+    Output:     Area shared by the two footprints / area of the upper one, 0 to 1.
     Complexity: O(1) time, O(1) memory.
-    Hazards:    Heights are not checked here. Real contact on a round top is one point.
+    Hazards:    Heights are not checked here. Real contact on a round top is one point. If one
+                of the two lies, both count as boxes, as in the placer.
     """
+    if not all(is_disc(p.item.profile, p.pose.tilt_rad) for p in (upper, lower)):
+        offsets = (upper.pose.x - lower.pose.x, upper.pose.y - lower.pose.y)
+        ratio = 1.0
+        for a, b, offset in zip(_half_box(upper), _half_box(lower), offsets, strict=False):
+            ratio *= min(max(a + b - abs(offset), 0.0), 2 * min(a, b)) / (2 * a)
+        return ratio
     r, s = upper.item.profile.half_extents_m[0], lower.item.profile.half_extents_m[0]
     d = math.hypot(upper.pose.x - lower.pose.x, upper.pose.y - lower.pose.y)
     if d >= r + s:
@@ -137,7 +171,7 @@ def _overlap_ratio(upper: PlacedItem, lower: PlacedItem) -> float:
     return (_segment_area(r, s, d) + _segment_area(s, r, d)) / (math.pi * r**2)
 
 
-def _supporters(upper: PlacedItem, placed: Iterable[PlacedItem]) -> list[tuple[Item, float]]:
+def _supporters(upper: PlacedItem, placed: Iterable[PlacedItem]) -> list[tuple[PlacedItem, float]]:
     """
     Purpose:    Finds what an item stands on, for the support, stack and impact checks.
     Input:      upper, the item. placed, all items that may be under it.
@@ -145,15 +179,15 @@ def _supporters(upper: PlacedItem, placed: Iterable[PlacedItem]) -> list[tuple[I
     Complexity: O(n) time, O(n) memory.
     Hazards:    Tops must equal the bottom within FLOAT_TOL_M; a small gap is no support.
     """
-    bottom = upper.pose.z - upper.item.profile.half_extents_m[2]
+    bottom = upper.pose.z - _half_box(upper)[2]
     if bottom <= FLOAT_TOL_M:
         return []
     pairs = (
-        (p.item, _overlap_ratio(upper, p))
+        (p, _overlap_ratio(upper, p))
         for p in placed
-        if abs(p.pose.z + p.item.profile.half_extents_m[2] - bottom) <= FLOAT_TOL_M
+        if abs(p.pose.z + _half_box(p)[2] - bottom) <= FLOAT_TOL_M
     )
-    return [(item, ratio) for item, ratio in pairs if ratio > 0]
+    return [(p, ratio) for p, ratio in pairs if ratio > 0]
 
 
 def _bounds_excess(new: PlacedItem, size_m: Vec3) -> Iterator[_Excess]:
@@ -165,11 +199,11 @@ def _bounds_excess(new: PlacedItem, size_m: Vec3) -> Iterator[_Excess]:
     Complexity: O(1) time, O(1) memory.
     Hazards:    The negated test also refuses a NaN pose.
     """
-    pose, (radius, _, half_height) = new.pose, new.item.profile.half_extents_m
+    pose, (half_x, half_y, half_height) = new.pose, _half_box(new)
     length, width, height = size_m
     reaches = (
-        (abs(pose.x) + radius, length / 2),
-        (abs(pose.y) + radius, width / 2),
+        (abs(pose.x) + half_x, length / 2),
+        (abs(pose.y) + half_y, width / 2),
         (pose.z + half_height, height),
         (height - (pose.z - half_height), height),
     )
@@ -179,24 +213,33 @@ def _bounds_excess(new: PlacedItem, size_m: Vec3) -> Iterator[_Excess]:
 
 
 def _support_excess(
-    new: PlacedItem, placed: Iterable[PlacedItem], min_ratio: float
+    new: PlacedItem, placed: Iterable[PlacedItem], min_ratio: float, max_lean_rad: float
 ) -> Iterator[_Excess]:
     """
     Purpose:    Refuses poses where the item would tip, fall or roll off a round top.
     Input:      new, item at its target pose. placed, items in the bag. min_ratio, 0 to 1.
-    Output:     One _Excess if too little of the footprint is supported; value < limit here.
+                max_lean_rad, most an item may be off standing or lying.
+    Output:     One _Excess: the angle in rad if the item leans too much, else the supported
+                part of its footprint if that is too small; value < limit in that case.
     Complexity: O(n) time, O(n) memory.
     Hazards:    A support that misses the centre of mass fits in half the disc, so a ratio of at
                 least COM_SUPPORT_RATIO also proves that the centre is supported. A min_ratio
                 below that has no effect. In simulation items rolled off a single round top, so
                 it counts as no support. Several round tops together are allowed, but that case
-                was never simulated.
+                was never simulated, and neither was a lying item on top of another one.
     """
-    on_floor = new.pose.z - new.item.profile.half_extents_m[2] <= FLOAT_TOL_M
+    profile, tilt = new.item.profile, new.pose.tilt_rad
+    lean = 0.0 if profile.shape is Shape.SPHERE else min(tilt, LYING_RAD - tilt)
+    if lean > max_lean_rad:
+        yield _Excess(new.item.item_id, lean, max_lean_rad)
+        return
+    on_floor = new.pose.z - _half_box(new)[2] <= FLOAT_TOL_M
     below = _supporters(new, placed)
     ratio = 1.0 if on_floor else sum(part for _, part in below)
-    if len(below) == 1 and below[0][0].profile.shape is not Shape.CYLINDER:
-        ratio = 0.0
+    if len(below) == 1:
+        only = below[0][0]
+        if not has_flat_top(only.item.profile, only.pose.tilt_rad):
+            ratio = 0.0
     needed = max(min_ratio, COM_SUPPORT_RATIO)
     if ratio < needed:
         yield _Excess(new.item.item_id, ratio, needed)
@@ -213,22 +256,22 @@ def _stack_excess(
                 pair of touching items (or item and floor) as one contact, on both of its sides.
     Complexity: O(n^2) time, O(n) memory.
     Hazards:    Top-down order works because an item's centre is above those of its supporters.
-                Items stay upright, so all load on an egg is axial.
+                Load on a standing egg is axial, on a lying one lateral.
     """
     above = {p.item.item_id: 0.0 for p in (*placed, new)}
     for p in sorted((*placed, new), key=lambda p: p.pose.z, reverse=True):
         reaction = above[p.item.item_id] + p.item.profile.mass_kg * gravity
         load = above[p.item.item_id] + reaction
-        yield from _broken(p.item, {Metric.TOTAL_NORMAL: load, Metric.AXIAL_NORMAL: load}, True)
+        yield from _broken(p.item, _by_direction(load, p.pose.tilt_rad), True)
         below = _supporters(p, placed)
         if not below:
             yield from _broken(p.item, {Metric.PEAK_CONTACT: reaction}, True)
         area = sum(part for _, part in below)
-        for item, part in below:
+        for lower, part in below:
             share = reaction * part / area
-            above[item.item_id] += share
+            above[lower.item.item_id] += share
             yield from _broken(p.item, {Metric.PEAK_CONTACT: share}, True)
-            yield from _broken(item, {Metric.PEAK_CONTACT: share}, True)
+            yield from _broken(lower.item, {Metric.PEAK_CONTACT: share}, True)
 
 
 def _impact_excess(
@@ -248,22 +291,16 @@ def _impact_excess(
                 since one always touches first. The resting weight is left to _stack_excess().
     """
     profile = new.item.profile
-    for body in [item for item, _ in _supporters(new, placed)] or [None]:
+    for body in [lower for lower, _ in _supporters(new, placed)] or [None]:
         stiffness = profile.stiffness_N_per_m
         if body is not None:
-            other = body.profile.stiffness_N_per_m
+            other = body.item.profile.stiffness_N_per_m
             stiffness = stiffness * other / (stiffness + other)
         force = speed * math.sqrt(stiffness * profile.mass_kg)
         rise_s = math.pi / 2 * math.sqrt(profile.mass_kg / stiffness)
-        loads = {
-            Metric.TOTAL_NORMAL: force,
-            Metric.AXIAL_NORMAL: force,
-            Metric.PEAK_CONTACT: force,
-            Metric.FORCE_RATE: force / max(rise_s, window_s),
-        }
-        yield from _broken(new.item, loads)
-        if body is not None:
-            yield from _broken(body, loads)
+        loads = {Metric.PEAK_CONTACT: force, Metric.FORCE_RATE: force / max(rise_s, window_s)}
+        for hit in (new,) if body is None else (new, body):
+            yield from _broken(hit.item, loads | _by_direction(force, hit.pose.tilt_rad))
 
 
 def _measure(contacts: Sequence[Contact], rotation: np.ndarray, brittle: bool) -> _Step:
@@ -420,10 +457,10 @@ class PhysicsJudge:
             raise ValueError(f"approach_speed must be positive, got {approach_speed}")
         params, placed = self._params, current_bag_state.placed
         new, window_s = PlacedItem(item, target_pose), params.monitor.window_s
-        min_ratio = params.planning.min_support_ratio
+        min_ratio, max_lean = params.planning.min_support_ratio, params.planning.max_lean_rad
         checks = (
             (VetoReason.OUT_OF_BOUNDS, _bounds_excess(new, current_bag_state.size_m)),
-            (VetoReason.UNSTABLE_SUPPORT, _support_excess(new, placed, min_ratio)),
+            (VetoReason.UNSTABLE_SUPPORT, _support_excess(new, placed, min_ratio, max_lean)),
             (VetoReason.STACK_OVERLOAD, _stack_excess(new, placed, params.gravity_m_per_s2)),
             (VetoReason.IMPACT_TOO_HIGH, _impact_excess(new, placed, approach_speed, window_s)),
         )

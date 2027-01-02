@@ -8,6 +8,7 @@ Frames: the bag frame has its origin at the centre of the bag floor, z up. Targe
 """
 
 import csv
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
@@ -171,21 +172,31 @@ class Item:
 
 @dataclass(frozen=True)
 class StagedItem:
-    """Item in the staging area, world frame. Used for the true pose and for the noisy one."""
+    """
+    Item in the staging area, world frame. Used for the true pose and for the noisy one.
+    tilt_rad: as in TargetPose.
+    """
 
     item: Item
     position_m: Vec3
     yaw_rad: float = 0.0
+    tilt_rad: float = 0.0
 
 
 @dataclass(frozen=True)
 class TargetPose:
-    """Centre of an upright item in the bag frame."""
+    """
+    Centre and turn of an item in the bag frame.
+    yaw:      turn about the vertical. A tilted item leans to this side.
+    tilt_rad: angle between the item's axis and the vertical, 0 (standing) to pi / 2 (lying).
+              Both ends of an item look alike, so more than that never happens.
+    """
 
     x: float
     y: float
     z: float
     yaw: float = 0.0
+    tilt_rad: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -412,6 +423,7 @@ class PlanningParams:
     grid_cell_m: float
     clearance_m: float
     yaw_candidates_rad: tuple[float, ...]
+    max_lean_rad: float
     max_slots: int
 
 
@@ -539,6 +551,8 @@ def load_params(path: str | Path) -> Params:
         raise ValueError("approach speeds must be positive and go from fast to slow")
     if not 0 <= params.limit_spread < 1:
         raise ValueError("limit_spread must be in [0, 1)")
+    if not 0 < params.planning.max_lean_rad < math.pi / 4:
+        raise ValueError("max_lean_rad must be between 0 and 45 degrees")
     return params
 
 
