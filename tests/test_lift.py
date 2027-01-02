@@ -15,7 +15,6 @@ import pytest
 from packing.control.lift import LiftPhase, load_lift_params
 from packing.judge import PhysicsJudge
 from packing.schema import (
-    ItemClass,
     ItemState,
     Metric,
     MonitorResult,
@@ -166,7 +165,7 @@ def test_bag_that_never_rises_is_not_completed():
 
 def arm_executor(**bag_and_lift) -> GraspExecutor:
     # without the egg, which would first have to come to rest
-    placed = [p for p in PLACED if p.item.profile.cls is not ItemClass.LOOSE_EGG]
+    placed = [p for p in PLACED if p.item.profile.cls != "loose_egg"]
     scene = build_scene(PARAMS, SIM, (), placed, add_bag=polybag_adder(BAG), visuals=False)
     return GraspExecutor(PARAMS, SIM, scene, NoJudge(), packed=placed, **bag_and_lift)
 

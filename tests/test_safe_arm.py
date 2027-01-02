@@ -13,7 +13,6 @@ from packing.schema import (
     ContactSource,
     FaultReport,
     Item,
-    ItemClass,
     ItemState,
     Metric,
     MonitorResult,
@@ -27,11 +26,11 @@ from packing.sim.scene import staging_layout
 from packing.visibility import HiddenItemError
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
-TOMATO = Item("tomato_01", PARAMS.profiles[ItemClass.TOMATO])
-ONION = Item("onion_01", PARAMS.profiles[ItemClass.ONION])
+TOMATO = Item("tomato_01", PARAMS.profiles["tomato"])
+ONION = Item("onion_01", PARAMS.profiles["onion"])
 SPACING_M = 0.15
 FAULT = FaultReport(
-    TOMATO.item_id, ItemClass.TOMATO, Metric.SHEAR, ContactSource.GRIPPER, 9.0, 8.0, 9.0, 9.0, 0.1
+    TOMATO.item_id, "tomato", Metric.SHEAR, ContactSource.GRIPPER, 9.0, 8.0, 9.0, 9.0, 0.1
 )
 
 

@@ -11,16 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from packing.schema import (
-    BodyPose,
-    BodyVelocity,
-    Contact,
-    ContactSource,
-    ItemClass,
-    Limits,
-    Metric,
-    Params,
-)
+from packing.schema import BodyPose, BodyVelocity, Contact, ContactSource, Limits, Metric, Params
 
 DT_S = 0.002
 # everything settles this long before the failure is forced
@@ -50,7 +41,7 @@ class Forcing:
 @dataclass(frozen=True)
 class Scenario:
     name: str
-    culprit: ItemClass
+    culprit: str
     metric: Metric
     source: ContactSource | None
     # (seconds since the failure started, true limits, params) -> what the culprit feels
@@ -151,7 +142,7 @@ def _outside_bag(t: float, lim: Limits, params: Params) -> Forcing:
 SCENARIOS = (
     Scenario(
         "bag cinch",
-        ItemClass.TOMATO,
+        "tomato",
         Metric.TOTAL_NORMAL,
         ContactSource.BAG_WALL,
         _bag_cinch,
@@ -160,7 +151,7 @@ SCENARIOS = (
     ),
     Scenario(
         "side pinch",
-        ItemClass.LOOSE_EGG,
+        "loose_egg",
         Metric.LATERAL_NORMAL,
         ContactSource.GRIPPER,
         _side_pinch,
@@ -169,7 +160,7 @@ SCENARIOS = (
     ),
     Scenario(
         "side pinch, lying",
-        ItemClass.LOOSE_EGG,
+        "loose_egg",
         Metric.LATERAL_NORMAL,
         ContactSource.GRIPPER,
         _side_pinch,
@@ -178,7 +169,7 @@ SCENARIOS = (
     ),
     Scenario(
         "hard edge",
-        ItemClass.ONION,
+        "onion",
         Metric.PEAK_CONTACT,
         ContactSource.NEIGHBOR_ITEM,
         _hard_edge,
@@ -186,42 +177,28 @@ SCENARIOS = (
         1.0,
     ),
     Scenario(
-        "wall drag",
-        ItemClass.LOOSE_EGG,
-        Metric.SHEAR,
-        ContactSource.BAG_WALL,
-        _wall_drag,
-        UPRIGHT,
-        1.0,
+        "wall drag", "loose_egg", Metric.SHEAR, ContactSource.BAG_WALL, _wall_drag, UPRIGHT, 1.0
     ),
     Scenario(
-        "fast drop",
-        ItemClass.TOMATO,
-        Metric.FORCE_RATE,
-        ContactSource.CONTAINER,
-        _fast_drop,
-        UPRIGHT,
-        1.0,
+        "fast drop", "tomato", Metric.FORCE_RATE, ContactSource.CONTAINER, _fast_drop, UPRIGHT, 1.0
     ),
     Scenario(
         "long squash",
-        ItemClass.TISSUE_ROLL,
+        "tissue_roll",
         Metric.BRUISE_DURATION,
         ContactSource.NEIGHBOR_ITEM,
         _long_squash,
         UPRIGHT,
         7.0,
     ),
-    Scenario("roll away", ItemClass.ONION, Metric.OUT_OF_BOUNDS, None, _roll_away, UPRIGHT, 1.0),
-    Scenario(
-        "outside bag", ItemClass.ONION, Metric.OUT_OF_BOUNDS, None, _outside_bag, UPRIGHT, 1.0
-    ),
+    Scenario("roll away", "onion", Metric.OUT_OF_BOUNDS, None, _roll_away, UPRIGHT, 1.0),
+    Scenario("outside bag", "onion", Metric.OUT_OF_BOUNDS, None, _outside_bag, UPRIGHT, 1.0),
 )
 
 # the egg must be given room in its total and peak limits, see the test
 END_PRESS = Scenario(
     "end press",
-    ItemClass.LOOSE_EGG,
+    "loose_egg",
     Metric.AXIAL_NORMAL,
     ContactSource.NEIGHBOR_ITEM,
     _end_press,
@@ -265,7 +242,7 @@ def frame(
 
 
 def _can_on_top(t: float, lim: Limits, params: Params) -> Forcing:
-    can_weight = params.profiles[ItemClass.COKE_CAN].mass_kg * params.gravity_m_per_s2
+    can_weight = params.profiles["coke_can"].mass_kg * params.gravity_m_per_s2
     load = ramp(t, can_weight, lim)
     return Forcing((Contact(UP, load, 0.0, ContactSource.NEIGHBOR_ITEM), rest_contact(load)))
 
@@ -273,7 +250,7 @@ def _can_on_top(t: float, lim: Limits, params: Params) -> Forcing:
 # a full can at rest on a lying egg: the egg feels the can from above and the floor from below
 CAN_ON_EGG = Scenario(
     "can rests on egg",
-    ItemClass.LOOSE_EGG,
+    "loose_egg",
     Metric.BRUISE_DURATION,
     ContactSource.CONTAINER,
     _can_on_top,

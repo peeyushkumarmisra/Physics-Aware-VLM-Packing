@@ -20,14 +20,14 @@ from packing.control.geometry import (
 )
 from packing.control.robot import Command, Sensed, tool_rotation
 from packing.control.scripted import GraspGoal, Phase, ScriptedGrasp, corrected
-from packing.schema import ItemClass, TargetPose, load_params
+from packing.schema import TargetPose, load_params
 from packing.sim.params import load_sim_params
 
 PATH = Path(__file__).parents[1] / "params.yaml"
 PARAMS, SIM = load_params(PATH), load_sim_params(PATH)
 GRASP, GRIPPER = SIM.grasp, SIM.gripper
 GRAVITY, DT = PARAMS.gravity_m_per_s2, GRASP.control_dt_s
-CAN_RADIUS = PARAMS.profiles[ItemClass.COKE_CAN].half_extents_m[0]
+CAN_RADIUS = PARAMS.profiles["coke_can"].half_extents_m[0]
 OPEN = CAN_RADIUS + GRASP.release_margin_m
 
 
@@ -49,7 +49,7 @@ def test_follow_refuses_bad_limits():
         follow(np.ones(3), 0.0, 0.0, 1.0, DT)
 
 
-@pytest.mark.parametrize("cls", list(ItemClass))
+@pytest.mark.parametrize("cls", list(PARAMS.profiles))
 def test_grip_carries_every_item_below_its_soft_limits(cls):
     profile = PARAMS.profiles[cls]
     grip, n = grip_force(profile, GRIPPER, GRASP, GRAVITY), GRIPPER.fingers
@@ -62,7 +62,7 @@ def test_grip_carries_every_item_below_its_soft_limits(cls):
 
 
 def test_grip_refuses_an_item_that_cannot_be_carried():
-    heavy = replace(PARAMS.profiles[ItemClass.LOOSE_EGG], mass_kg=5.0)
+    heavy = replace(PARAMS.profiles["loose_egg"], mass_kg=5.0)
     with pytest.raises(ValueError, match="too fragile"):
         grip_force(heavy, GRIPPER, GRASP, GRAVITY)
 
@@ -87,7 +87,7 @@ def test_best_yaw_fits_a_can_into_a_corner():
 
 
 def test_item_passes_the_rim_away_from_the_walls():
-    size, extents = PARAMS.bag_size_m, PARAMS.profiles[ItemClass.COKE_CAN].half_extents_m
+    size, extents = PARAMS.bag_size_m, PARAMS.profiles["coke_can"].half_extents_m
     corner = [s / 2 - CAN_RADIUS - PARAMS.planning.clearance_m for s in size[:2]]
     x, y, z = entry_point(TargetPose(-corner[0], corner[1], extents[2]), extents, size, GRASP)
     assert size[0] / 2 - abs(x) - CAN_RADIUS == pytest.approx(GRASP.entry_margin_m)
@@ -159,7 +159,7 @@ def test_command_needs_exactly_one_finger_goal():
 
 
 def test_egg_limits_can_all_be_reached():
-    egg = PARAMS.profiles[ItemClass.LOOSE_EGG].nominal_limits
+    egg = PARAMS.profiles["loose_egg"].nominal_limits
     # squeezed at both ends, each end carries half of the axial force
     assert egg.max_axial_normal_force_N < 2 * egg.max_peak_contact_force_N
     assert egg.max_axial_normal_force_N < egg.max_total_normal_force_N

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from packing.schema import Area, ItemClass, Shape, StagedItem
+from packing.schema import Area, Shape, StagedItem
 
 Rgb = tuple[float, float, float]
 
@@ -71,13 +71,13 @@ class Look:
 
 
 LOOKS = {
-    ItemClass.LOOSE_EGG: Look(EGG_SHELL, EGG_SHELL, EGG_SHELL, shine=0.1),
-    ItemClass.TOMATO: Look(TOMATO_RED, TOMATO_RED, STALK_GREEN, disc_radius=0.35, shine=0.6),
-    ItemClass.ONION: Look(
+    "loose_egg": Look(EGG_SHELL, EGG_SHELL, EGG_SHELL, shine=0.1),
+    "tomato": Look(TOMATO_RED, TOMATO_RED, STALK_GREEN, disc_radius=0.35, shine=0.6),
+    "onion": Look(
         ONION_SKIN, ONION_SKIN, ONION_ROOT, disc_radius=0.2, stripe_depth=0.25, shine=0.3
     ),
-    ItemClass.TISSUE_ROLL: Look(PAPER_WHITE, PAPER_WHITE, CARDBOARD, disc_radius=0.38),
-    ItemClass.COKE_CAN: Look(CAN_RED, CAN_RIM, CAN_LID, disc_radius=0.8, shine=1.0),
+    "tissue_roll": Look(PAPER_WHITE, PAPER_WHITE, CARDBOARD, disc_radius=0.38),
+    "coke_can": Look(CAN_RED, CAN_RIM, CAN_LID, disc_radius=0.8, shine=1.0),
 }
 GEOM_TYPES = {
     Shape.ELLIPSOID: mujoco.mjtGeom.mjGEOM_ELLIPSOID,

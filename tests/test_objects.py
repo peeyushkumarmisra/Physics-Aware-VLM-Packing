@@ -10,16 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from packing.schema import (
-    Item,
-    ItemClass,
-    Limits,
-    Metric,
-    PlacedItem,
-    TargetPose,
-    load_objects,
-    load_params,
-)
+from packing.schema import Item, Limits, Metric, PlacedItem, TargetPose, load_objects, load_params
 from packing.sim.params import load_sim_params
 from packing.sim.scene import build_scene
 
@@ -54,7 +45,7 @@ def edit(tmp_path):
 def test_a_changed_row_changes_the_simulation(edit):
     path = edit(mass_kg="0.5", size_x_m="0.08", size_y_m="0.08", size_z_m="0.08")
     params = load_params(path)
-    onion = Item(ONION_ID, params.profiles[ItemClass.ONION])
+    onion = Item(ONION_ID, params.profiles["onion"])
     placed = [PlacedItem(onion, TargetPose(0.0, 0.0, 0.04))]
     model = build_scene(params, load_sim_params(path), (), placed, with_arm=False).model
     assert model.body(ONION_ID).mass.item() == pytest.approx(0.5)
@@ -63,7 +54,7 @@ def test_a_changed_row_changes_the_simulation(edit):
 
 def test_empty_cells_and_overrides(edit):
     path = edit(soft_ratio_overrides="shear=0.5 peak_contact=0.6")
-    onion = load_params(path).profiles[ItemClass.ONION]
+    onion = load_params(path).profiles["onion"]
     assert onion.soft_ratio_overrides == {Metric.SHEAR: 0.5, Metric.PEAK_CONTACT: 0.6}
     assert onion.nominal_limits.max_axial_normal_force_N is None
 

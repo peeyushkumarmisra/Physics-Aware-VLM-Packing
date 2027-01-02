@@ -19,7 +19,6 @@ from packing.control.lift import LiftController, LiftParams
 from packing.judge import PhysicsJudge
 from packing.schema import (
     Item,
-    ItemClass,
     Limits,
     MonitorResult,
     Params,
@@ -58,7 +57,7 @@ class RigParams:
     settle_s: float
     squeeze_rise_m: float
     squeeze_speed_rad_per_s: float
-    layout: tuple[tuple[ItemClass, TargetPose], ...]
+    layout: tuple[tuple[str, TargetPose], ...]
 
     def __post_init__(self) -> None:
         """
@@ -90,7 +89,7 @@ def load_rig_params(path: str | Path) -> RigParams:
     """
     raw = dict(yaml.safe_load(Path(path).read_text(encoding="utf-8"))["tunable"]["lift_rig"])
     Source(raw.pop("source"))
-    layout = tuple((ItemClass(cls), TargetPose(*xyz)) for cls, *xyz in raw.pop("layout"))
+    layout = tuple((cls, TargetPose(*xyz)) for cls, *xyz in raw.pop("layout"))
     return RigParams(layout=layout, **raw)
 
 
@@ -104,7 +103,7 @@ def packed_items(params: Params, rig: RigParams) -> tuple[PlacedItem, ...]:
     """
     placed: list[PlacedItem] = []
     for cls, pose in rig.layout:
-        number = 1 + sum(p.item.profile.cls is cls for p in placed)
+        number = 1 + sum(p.item.profile.cls == cls for p in placed)
         placed.append(PlacedItem(Item(f"{cls}_{number:02d}", params.profiles[cls]), pose))
     return tuple(placed)
 

@@ -22,7 +22,6 @@ from packing.planners.gemini import (
 from packing.planners.rule_based import RuleBasedPlanner
 from packing.schema import (
     Item,
-    ItemClass,
     PlanDecision,
     PlanRequest,
     StagedItem,
@@ -42,7 +41,7 @@ GOOD_ANSWER = json.dumps({"order": GOOD_ORDER, "rationale": "test"})
 
 
 def make_request(ids=IDS, **changes):
-    items = [Item(i, PARAMS.profiles[ItemClass(i.rsplit("_", 1)[0])]) for i in ids]
+    items = [Item(i, PARAMS.profiles[i.rsplit("_", 1)[0]]) for i in ids]
     staged = tuple(StagedItem(item, (0.1 * n, -0.3, 0.05)) for n, item in enumerate(items))
     return PlanRequest(staged, PARAMS.bag_size_m, **changes)
 
@@ -75,7 +74,7 @@ def test_rule_based_packs_heaviest_first():
 
 
 def test_rule_based_breaks_ties_by_stiffness_then_id():
-    soft = PARAMS.profiles[ItemClass.TOMATO]
+    soft = PARAMS.profiles["tomato"]
     rigid = replace(soft, stiffness_N_per_m=2 * soft.stiffness_N_per_m)
     items = (Item("b", soft), Item("a", soft), Item("c", rigid))
     staged = tuple(StagedItem(item, (0.0, 0.0, 0.0)) for item in items)
@@ -135,7 +134,7 @@ def test_key_ignores_sequence_poses_and_image():
 def test_key_changes_with_everything_that_matters():
     request = make_request()
     tomato, *rest = request.items
-    onion = replace(tomato.item, profile=PARAMS.profiles[ItemClass.ONION])
+    onion = replace(tomato.item, profile=PARAMS.profiles["onion"])
     variants = [
         request,
         make_request(IDS[1:]),

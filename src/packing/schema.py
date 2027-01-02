@@ -20,15 +20,6 @@ Vec3 = tuple[float, float, float]
 
 
 # TYPED
-class ItemClass(StrEnum):
-    LOOSE_EGG = "loose_egg"
-    TOMATO = "tomato"
-    ONION = "onion"
-    TISSUE_ROLL = "tissue_roll"
-    COKE_CAN = "coke_can"
-
-
-# TYPED
 class Shape(StrEnum):
     ELLIPSOID = "ellipsoid"
     SPHERE = "sphere"
@@ -142,7 +133,7 @@ METRIC_TO_LIMIT = {
 class ItemProfile:
     """Everything known in advance about one item class. Limits here are nominal, never true."""
 
-    cls: ItemClass
+    cls: str
     source: Source
     shape: Shape
     half_extents_m: Vec3
@@ -303,7 +294,7 @@ class FaultReport:
     """
 
     item_id: str
-    cls: ItemClass
+    cls: str
     tripped_metric: Metric
     contact_source: ContactSource | None
     value: float | None
@@ -448,7 +439,7 @@ class Params:
     gravity_m_per_s2: float
     bag_size_m: Vec3
     staging_area: Area
-    profiles: Mapping[ItemClass, ItemProfile]
+    profiles: Mapping[str, ItemProfile]
 
 
 def _block(raw: Mapping) -> dict:
@@ -483,7 +474,7 @@ def _profile(row: Mapping[str, str]) -> ItemProfile:
     overrides = (pair.split("=") for pair in row["soft_ratio_overrides"].split())
     limits = {f.name: float(row[f.name]) for f in fields(Limits) if row[f.name]}
     return ItemProfile(
-        cls=ItemClass(row["name"]),
+        cls=row["name"],
         source=Source(row["source"]),
         shape=shape,
         half_extents_m=half,
@@ -497,7 +488,7 @@ def _profile(row: Mapping[str, str]) -> ItemProfile:
     )
 
 
-def load_objects(path: str | Path) -> dict[ItemClass, ItemProfile]:
+def load_objects(path: str | Path) -> dict[str, ItemProfile]:
     """
     Purpose:    Reads the object database, so a new value in the CSV reaches the whole project.
     Input:      path to objects.csv, one row per object.
@@ -585,7 +576,7 @@ def item_contract(item: Item, state: ItemState) -> dict:
     limits = {f.name: getattr(profile.nominal_limits, f.name) for f in fields(Limits)}
     return {
         "item_id": item.item_id,
-        "class": profile.cls.value,
+        "class": profile.cls,
         "source": profile.source.value,
         "soft_ratio": profile.soft_ratio,
         "soft_ratio_overrides": {k.value: v for k, v in profile.soft_ratio_overrides.items()},

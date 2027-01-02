@@ -22,7 +22,6 @@ from packing.judge import PhysicsJudge
 from packing.schema import (
     METRIC_TO_LIMIT,
     Item,
-    ItemClass,
     Limits,
     Metric,
     Params,
@@ -64,30 +63,28 @@ class Failure:
     """One forced failure. metric is what should trip; None means just report what happens."""
 
     name: str
-    culprit: ItemClass
+    culprit: str
     action: Action
     metric: Metric | None = None
     lying: bool = False
 
 
 ISOLATED = (
-    Failure("pressed from above", ItemClass.TOMATO, Action.PRESS, Metric.TOTAL_NORMAL),
-    Failure("egg pressed at its ends", ItemClass.LOOSE_EGG, Action.PRESS, Metric.AXIAL_NORMAL),
-    Failure(
-        "egg pressed at its side", ItemClass.LOOSE_EGG, Action.PRESS, Metric.LATERAL_NORMAL, True
-    ),
-    Failure("point load", ItemClass.LOOSE_EGG, Action.PRESS, Metric.PEAK_CONTACT, True),
-    Failure("dragged sideways", ItemClass.LOOSE_EGG, Action.DRAG, Metric.SHEAR, True),
-    Failure("high-speed drop", ItemClass.TOMATO, Action.THROW_DOWN, Metric.FORCE_RATE),
-    Failure("pressed for long", ItemClass.TOMATO, Action.PRESS, Metric.BRUISE_DURATION),
-    Failure("rolls away", ItemClass.ONION, Action.ROLL, Metric.OUT_OF_BOUNDS),
-    Failure("outside the bag", ItemClass.ONION, Action.ESCAPE, Metric.OUT_OF_BOUNDS),
+    Failure("pressed from above", "tomato", Action.PRESS, Metric.TOTAL_NORMAL),
+    Failure("egg pressed at its ends", "loose_egg", Action.PRESS, Metric.AXIAL_NORMAL),
+    Failure("egg pressed at its side", "loose_egg", Action.PRESS, Metric.LATERAL_NORMAL, True),
+    Failure("point load", "loose_egg", Action.PRESS, Metric.PEAK_CONTACT, True),
+    Failure("dragged sideways", "loose_egg", Action.DRAG, Metric.SHEAR, True),
+    Failure("high-speed drop", "tomato", Action.THROW_DOWN, Metric.FORCE_RATE),
+    Failure("pressed for long", "tomato", Action.PRESS, Metric.BRUISE_DURATION),
+    Failure("rolls away", "onion", Action.ROLL, Metric.OUT_OF_BOUNDS),
+    Failure("outside the bag", "onion", Action.ESCAPE, Metric.OUT_OF_BOUNDS),
 )
 REALISTIC = (
-    Failure("can set down on lying egg", ItemClass.LOOSE_EGG, Action.REST, lying=True),
-    Failure("can set down on upright egg", ItemClass.LOOSE_EGG, Action.REST),
-    Failure("can falls on egg", ItemClass.LOOSE_EGG, Action.FALL, lying=True),
-    Failure("high-speed egg drop", ItemClass.LOOSE_EGG, Action.THROW_DOWN),
+    Failure("can set down on lying egg", "loose_egg", Action.REST, lying=True),
+    Failure("can set down on upright egg", "loose_egg", Action.REST),
+    Failure("can falls on egg", "loose_egg", Action.FALL, lying=True),
+    Failure("high-speed egg drop", "loose_egg", Action.THROW_DOWN),
 )
 
 
@@ -108,7 +105,7 @@ class BenchParams:
     fall_gap_m: float
     roll_speed_m_per_s: float
     pinch_torque_N_m: float  # noqa: N815
-    bystanders: tuple[tuple[ItemClass, TargetPose], ...]
+    bystanders: tuple[tuple[str, TargetPose], ...]
 
     def __post_init__(self) -> None:
         """
@@ -137,7 +134,7 @@ def load_bench_params(path: str | Path) -> BenchParams:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))["tunable"]["forced_failures"]
     values = dict(raw)
     Source(values.pop("source"))
-    others = tuple((ItemClass(c), TargetPose(*xyz)) for c, *xyz in values.pop("bystanders"))
+    others = tuple((c, TargetPose(*xyz)) for c, *xyz in values.pop("bystanders"))
     return BenchParams(bystanders=others, **values)
 
 
@@ -168,7 +165,7 @@ def bench_items(failure: Failure, params: Params, bench: BenchParams) -> tuple[P
         placed.append(PlacedItem(item, pose))
     top = 2 * half_height
     if failure.action in WITH_PRESSER:
-        can = params.profiles[ItemClass.COKE_CAN]
+        can = params.profiles["coke_can"]
         gap = bench.fall_gap_m if failure.action is Action.FALL else 0.0
         pose = TargetPose(0.0, 0.0, top + gap + can.half_extents_m[Z])
         placed.append(PlacedItem(Item(PRESSER_ID, can), pose))

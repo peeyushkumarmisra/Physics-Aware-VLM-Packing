@@ -18,16 +18,16 @@ from packing.benchmark.staging_image import (
     PNG_SIGNATURE,
     render_staging,
 )
-from packing.schema import Item, ItemClass, StagedItem, load_params
+from packing.schema import Item, StagedItem, load_params
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
 AREA = PARAMS.staging_area
 OFFSETS_M = {
-    ItemClass.LOOSE_EGG: (-0.20, -0.10),
-    ItemClass.TOMATO: (-0.05, -0.12),
-    ItemClass.ONION: (0.12, -0.10),
-    ItemClass.TISSUE_ROLL: (-0.12, 0.09),
-    ItemClass.COKE_CAN: (0.15, 0.08),
+    "loose_egg": (-0.20, -0.10),
+    "tomato": (-0.05, -0.12),
+    "onion": (0.12, -0.10),
+    "tissue_roll": (-0.12, 0.09),
+    "coke_can": (0.15, 0.08),
 }
 MOVE_M = 0.03
 MIN_ITEM_PX = 200
@@ -49,10 +49,10 @@ def _gl_backend():
         pytest.skip(f"no headless GL backend, try MUJOCO_GL=egl: {error}")
 
 
-def _stage(cls: ItemClass) -> StagedItem:
+def _stage(cls: str) -> StagedItem:
     """
     Purpose:    One item of a class at its own spot, so items never overlap.
-    Input:      cls, ItemClass.
+    Input:      cls, object name.
     Output:     StagedItem standing on the table, world frame, m.
     Complexity: O(1) time, O(1) memory.
     Hazards:    None.
@@ -89,7 +89,7 @@ def _decode(png: bytes) -> np.ndarray:
     return rows[:, 1:].reshape(height, width, 3).astype(int)
 
 
-ALL_ITEMS = tuple(_stage(cls) for cls in ItemClass)
+ALL_ITEMS = tuple(_stage(cls) for cls in PARAMS.profiles)
 
 
 def test_output_is_a_png_of_the_expected_size():
@@ -108,8 +108,8 @@ def test_moving_an_item_changes_the_picture():
     assert render_staging((moved, *rest), AREA) != render_staging(ALL_ITEMS, AREA)
 
 
-@pytest.mark.parametrize("cls", ItemClass)
+@pytest.mark.parametrize("cls", PARAMS.profiles)
 def test_every_class_shows_up(cls):
-    without = tuple(entry for entry in ALL_ITEMS if entry.item.profile.cls is not cls)
+    without = tuple(entry for entry in ALL_ITEMS if entry.item.profile.cls != cls)
     changed = _decode(render_staging(ALL_ITEMS, AREA)) != _decode(render_staging(without, AREA))
     assert changed.any(axis=2).sum() > MIN_ITEM_PX

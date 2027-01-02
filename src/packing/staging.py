@@ -10,13 +10,13 @@ from dataclasses import replace
 
 import numpy as np
 
-from packing.schema import ItemClass, ItemProfile, StagedItem, StagingParams
+from packing.schema import ItemProfile, StagedItem, StagingParams
 
 
 def observe(
     staged: Iterable[StagedItem],
     params: StagingParams,
-    profiles: Mapping[ItemClass, ItemProfile],
+    profiles: Mapping[str, ItemProfile],
     rng: np.random.Generator,
 ) -> tuple[StagedItem, ...]:
     """

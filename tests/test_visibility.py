@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from packing.schema import Area, Item, ItemClass, StagedItem, load_params
+from packing.schema import Area, Item, StagedItem, load_params
 from packing.visibility import HiddenItemError, StagingView
 
 ROOT = Path(__file__).parents[1]
@@ -43,8 +43,8 @@ class World:
 
     def __init__(self):
         self.items = {
-            EGG: StagedItem(Item(EGG, PROFILES[ItemClass.LOOSE_EGG]), INSIDE),
-            CAN: StagedItem(Item(CAN, PROFILES[ItemClass.COKE_CAN]), INSIDE),
+            EGG: StagedItem(Item(EGG, PROFILES["loose_egg"]), INSIDE),
+            CAN: StagedItem(Item(CAN, PROFILES["coke_can"]), INSIDE),
         }
         self.calls = []
 

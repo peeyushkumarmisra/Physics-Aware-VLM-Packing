@@ -23,7 +23,6 @@ from packing.schema import (
     EpisodeResult,
     EpisodeStatus,
     Item,
-    ItemClass,
     PackStep,
     PlanDecision,
     StagedItem,
@@ -85,7 +84,7 @@ def test_rates_and_means():
 
 
 def test_incomplete_orders_name_their_cause():
-    egg = Item("item_01", PARAMS.profiles[ItemClass.LOOSE_EGG])
+    egg = Item("item_01", PARAMS.profiles["loose_egg"])
     step = PackStep(egg, StagedItem(egg, (0.0, 0.0, 0.0)), TargetPose(0.0, 0.0, 0.0), 0.1)
     vetoes = [
         VetoRecord(egg.item_id, PlanDecision(False, reason))

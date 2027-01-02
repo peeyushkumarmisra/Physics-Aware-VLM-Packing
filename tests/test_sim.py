@@ -13,7 +13,6 @@ from packing.judge import PhysicsJudge
 from packing.schema import (
     ContactSource,
     Item,
-    ItemClass,
     PackStep,
     PlacedItem,
     Status,
@@ -57,13 +56,13 @@ def test_split_wrench():
         split_wrench(np.full(6, np.nan))
 
 
-@pytest.mark.parametrize("cls", list(ItemClass))
+@pytest.mark.parametrize("cls", list(PARAMS.profiles))
 def test_contact_is_never_faster_than_the_solver_allows(cls):
     time_constant, _ = item_solref(PARAMS.profiles[cls], SIM.solver)
     assert time_constant >= 2 * SIM.solver.timestep_s
 
 
-@pytest.mark.parametrize("cls", list(ItemClass))
+@pytest.mark.parametrize("cls", list(PARAMS.profiles))
 def test_resting_item_weighs_m_g_and_stays_calm(cls):
     thing = item(cls)
     half = thing.profile.half_extents_m[2]
@@ -76,7 +75,7 @@ def test_resting_item_weighs_m_g_and_stays_calm(cls):
 
 
 def test_stacked_items_see_each_other():
-    can, roll = item(ItemClass.COKE_CAN), item(ItemClass.TISSUE_ROLL)
+    can, roll = item("coke_can"), item("tissue_roll")
     low, high = (i.profile.half_extents_m[2] for i in (roll, can))
     placed = [
         PlacedItem(roll, TargetPose(0, 0, low)),
@@ -89,7 +88,7 @@ def test_stacked_items_see_each_other():
 
 
 def test_arm_reaches_the_whole_staging_area_and_the_bag():
-    things = [item(ItemClass.COKE_CAN)]
+    things = [item("coke_can")]
     staged = staging_layout(things, PARAMS.staging_area, SPACING_M)
     robot = make_executor(PARAMS, staged, judge_for(things), visuals=False).robot
     area, grasp, size = PARAMS.staging_area, SIM.grasp, PARAMS.bag_size_m
@@ -119,7 +118,7 @@ def test_arm_reaches_the_whole_staging_area_and_the_bag():
         robot.solve_ik((3.0, 0.0, 0.5), 0.0)
 
 
-@pytest.mark.parametrize("cls", list(ItemClass))
+@pytest.mark.parametrize("cls", list(PARAMS.profiles))
 def test_scripted_grasp_places_every_class_despite_position_noise(cls):
     thing, rng = item(cls), np.random.default_rng(1)
     staged = staging_layout([thing], PARAMS.staging_area, SPACING_M)
@@ -135,7 +134,7 @@ def test_scripted_grasp_places_every_class_despite_position_noise(cls):
 
 
 def test_missed_grasp_is_reported_not_hidden():
-    thing = item(ItemClass.ONION)
+    thing = item("onion")
     staged = staging_layout([thing], PARAMS.staging_area, SPACING_M)
     executor = make_executor(PARAMS, staged, judge_for([thing]), visuals=False)
     x, y, z = staged[0].position_m

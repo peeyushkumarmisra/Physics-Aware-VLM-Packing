@@ -13,7 +13,6 @@ import pytest
 from packing.planners.base import PlannerError, check_plan
 from packing.schema import (
     Item,
-    ItemClass,
     ItemState,
     Metric,
     Plan,
@@ -26,12 +25,8 @@ from packing.schema import (
 )
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
-EGG = Item("loose_egg_01", PARAMS.profiles[ItemClass.LOOSE_EGG])
-CAN = Item("coke_can_01", PARAMS.profiles[ItemClass.COKE_CAN])
-
-
-def test_every_class_has_a_profile():
-    assert set(PARAMS.profiles) == set(ItemClass)
+EGG = Item("loose_egg_01", PARAMS.profiles["loose_egg"])
+CAN = Item("coke_can_01", PARAMS.profiles["coke_can"])
 
 
 def test_contract_matches_spec_and_is_json():

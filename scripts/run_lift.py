@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from packing.control.lift import load_lift_params  # noqa: E402
 from packing.judge import PhysicsJudge  # noqa: E402
-from packing.schema import ItemClass, load_params, sample_true_limits  # noqa: E402
+from packing.schema import load_params, sample_true_limits  # noqa: E402
 from packing.sim.arm_lift import polybag_adder  # noqa: E402
 from packing.sim.bag import load_bag_params  # noqa: E402
 from packing.sim.executor import GraspExecutor  # noqa: E402
@@ -54,7 +54,7 @@ def main() -> None:
     bag, lift, judge = load_bag_params(path), load_lift_params(path), PhysicsJudge(params)
     placed = packed_items(params, rig_params)
     if args.arm:
-        placed = tuple(p for p in placed if p.item.profile.cls is not ItemClass.LOOSE_EGG)
+        placed = tuple(p for p in placed if p.item.profile.cls != "loose_egg")
     items = [p.item for p in placed]
     limits = sample_true_limits(items, params.limit_spread, np.random.default_rng(args.seed))
     if args.arm:

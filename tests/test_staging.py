@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from packing.schema import Item, ItemClass, StagedItem, load_params
+from packing.schema import Item, StagedItem, load_params
 from packing.staging import observe
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
@@ -20,7 +20,7 @@ QUIET = replace(
 )
 TRUTH = tuple(
     StagedItem(Item(f"{cls}_01", PROFILES[cls]), (0.1 * i, -0.3, 0.05), 0.2 * i)
-    for i, cls in enumerate(ItemClass)
+    for i, cls in enumerate(PARAMS.profiles)
 )
 
 
@@ -51,7 +51,7 @@ def test_swapped_label_is_any_other_class_with_its_profile_and_the_same_id():
     assert {s.item.item_id for s in seen} == {egg.item.item_id}
     assert all(s.item.profile is PROFILES[s.item.profile.cls] for s in seen)
     classes = [s.item.profile.cls for s in seen]
-    others = set(ItemClass) - {egg.item.profile.cls}
+    others = set(PARAMS.profiles) - {egg.item.profile.cls}
     assert set(classes) == others
     shares = [classes.count(cls) / n for cls in others]
     assert shares == pytest.approx([1 / len(others)] * len(others), rel=0.2)

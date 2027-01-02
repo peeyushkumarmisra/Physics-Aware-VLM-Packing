@@ -13,11 +13,13 @@ from forced_failures import CAN_ON_EGG, DT_S, END_PRESS, SCENARIOS, SETTLE_S, Sc
 
 from packing.halt import EmergencyHalt, Phase
 from packing.judge import PhysicsJudge
-from packing.schema import Item, ItemClass, Limits, Metric, load_params, sample_true_limits
+from packing.schema import Item, Limits, Metric, load_params, sample_true_limits
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
 # one item of every class, plus a twin of each, so blaming "an egg" is not enough
-ITEMS = tuple(Item(f"{cls}_{n:02d}", PARAMS.profiles[cls]) for cls in ItemClass for n in (1, 2))
+ITEMS = tuple(
+    Item(f"{cls}_{n:02d}", PARAMS.profiles[cls]) for cls in PARAMS.profiles for n in (1, 2)
+)
 SEEDS = range(3)
 
 

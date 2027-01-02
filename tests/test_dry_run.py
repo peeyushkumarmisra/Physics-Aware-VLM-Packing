@@ -12,9 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from packing.schema import ItemClass
+from packing.schema import load_params
 
 ROOT = Path(__file__).parents[1]
+PARAMS = load_params(ROOT / "params.yaml")
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def dry_run(monkeypatch, capsys):
 def test_cached_plan_packs_the_whole_order(dry_run):
     result = dry_run("cached")
     assert result["status"] == "complete"
-    assert len({s["item_id"] for s in result["steps"]}) == len(ItemClass)
+    assert len({s["item_id"] for s in result["steps"]}) == len(PARAMS.profiles)
 
 
 @pytest.mark.parametrize("planner", ["rule", "binary"])
@@ -39,7 +40,7 @@ def test_baselines_account_for_every_item(dry_run, planner):
     # heaviest-first may leave no room for the wide paper roll; that is a result, not a bug
     result = dry_run(planner)
     seen = [s["item_id"] for s in result["steps"]] + result["skipped"]
-    assert len(seen) == len(set(seen)) == len(ItemClass)
+    assert len(seen) == len(set(seen)) == len(PARAMS.profiles)
     assert result["status"] == ("incomplete" if result["skipped"] else "complete")
 
 

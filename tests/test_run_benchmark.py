@@ -13,7 +13,7 @@ from packing.benchmark.episodes import load_benchmark_params, make_episodes
 from packing.benchmark.runner import choose_systems, make_standin, run_systems
 from packing.benchmark.standin import PlaceholderPlanner, StandInExecutor
 from packing.planners.gemini import GeminiPlanner
-from packing.schema import Item, ItemClass, PackStep, StagedItem, Status, TargetPose, load_params
+from packing.schema import Item, PackStep, StagedItem, Status, TargetPose, load_params
 
 ROOT = Path(__file__).parents[1]
 PARAMS = load_params(ROOT / "params.yaml")
@@ -50,7 +50,7 @@ def test_placeholders_never_carry_geminis_name(tmp_path, monkeypatch):
 
 
 def test_standin_uses_the_true_limits():
-    can = Item("coke_can_01", PARAMS.profiles[ItemClass.COKE_CAN])
+    can = Item("coke_can_01", PARAMS.profiles["coke_can"])
     pose = TargetPose(0.0, 0.0, can.profile.half_extents_m[-1])
     step = PackStep(can, StagedItem(can, (0.0, 0.0, 0.0)), pose, 0.1)
     nominal = can.profile.nominal_limits

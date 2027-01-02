@@ -13,7 +13,6 @@ from packing.schema import (
     EpisodeStatus,
     FaultReport,
     Item,
-    ItemClass,
     Metric,
     Plan,
     PlanDecision,
@@ -36,7 +35,7 @@ def veto(reason):
 
 
 def staged(*ids):
-    profile = PARAMS.profiles[ItemClass.ONION]
+    profile = PARAMS.profiles["onion"]
     return [StagedItem(Item(i, profile), (0.5, -0.35, 0.036)) for i in ids]
 
 
@@ -126,7 +125,7 @@ def test_without_judge_takes_first_slot_at_full_speed():
 
 
 def test_rupture_stops_the_episode():
-    fault = FaultReport("b", ItemClass.ONION, Metric.SHEAR, None, 40.0, 30.0, 50.0, 45.0, 1.0)
+    fault = FaultReport("b", "onion", Metric.SHEAR, None, 40.0, 30.0, 50.0, 45.0, 1.0)
 
     class Executor:
         def execute(self, step):

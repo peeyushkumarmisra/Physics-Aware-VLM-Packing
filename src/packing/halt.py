@@ -65,7 +65,7 @@ def fault_to_dict(fault: FaultReport) -> dict:
     source = fault.contact_source
     return {
         "item_id": fault.item_id,
-        "class": fault.cls.value,
+        "class": fault.cls,
         "tripped_metric": fault.tripped_metric.value,
         "contact_source": None if source is None else source.value,
         "value": _json_number(fault.value),

@@ -11,7 +11,7 @@ import pytest
 from packing.control.lift import LiftPhase, load_lift_params
 from packing.halt import EmergencyHalt, Phase
 from packing.judge import PhysicsJudge
-from packing.schema import METRIC_TO_LIMIT, ItemClass, Metric, load_params, sample_true_limits
+from packing.schema import METRIC_TO_LIMIT, Metric, load_params, sample_true_limits
 from packing.sim.bag import load_bag_params
 from packing.sim.failure_bench import (
     ISOLATED,
@@ -30,7 +30,7 @@ PATH = Path(__file__).parents[1] / "params.yaml"
 PARAMS, BAG, RIG = load_params(PATH), load_bag_params(PATH), load_rig_params(PATH)
 SIM, BENCH, LIFT = load_sim_params(PATH), load_bench_params(PATH), load_lift_params(PATH)
 SEEDS = range(3)
-EGG_LIMITS = PARAMS.profiles[ItemClass.LOOSE_EGG].nominal_limits
+EGG_LIMITS = PARAMS.profiles["loose_egg"].nominal_limits
 
 
 def draw(placed, seed):

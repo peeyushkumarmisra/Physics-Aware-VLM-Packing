@@ -92,7 +92,7 @@ def _play(seed: int) -> tuple[str, dict, str]:
             story = (
                 f"seed {seed}, {_env.story()}, off by {1000 * step.info['place_error_m']:.0f} mm"
             )
-            return _env.item.profile.cls.value, dict(step.info), story
+            return _env.item.profile.cls, dict(step.info), story
 
 
 def evaluate(policy_path: Path | None, episodes: int, workers: int) -> dict[str, list[dict]]:

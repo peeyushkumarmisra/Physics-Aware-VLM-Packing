@@ -18,7 +18,6 @@ from packing.schema import (
     Contact,
     ContactSource,
     Item,
-    ItemClass,
     ItemState,
     Limits,
     Metric,
@@ -44,12 +43,12 @@ def flat(item):
     return replace(item, profile=replace(item.profile, shape=Shape.CYLINDER))
 
 
-EGG = Item("loose_egg_01", PARAMS.profiles[ItemClass.LOOSE_EGG])
-ROUND_TOMATO = Item("tomato_01", PARAMS.profiles[ItemClass.TOMATO])
+EGG = Item("loose_egg_01", PARAMS.profiles["loose_egg"])
+ROUND_TOMATO = Item("tomato_01", PARAMS.profiles["tomato"])
 TOMATO = flat(ROUND_TOMATO)
-ONION = Item("onion_01", PARAMS.profiles[ItemClass.ONION])
-ROLL = Item("tissue_roll_01", PARAMS.profiles[ItemClass.TISSUE_ROLL])
-CAN = Item("coke_can_01", PARAMS.profiles[ItemClass.COKE_CAN])
+ONION = Item("onion_01", PARAMS.profiles["onion"])
+ROLL = Item("tissue_roll_01", PARAMS.profiles["tissue_roll"])
+CAN = Item("coke_can_01", PARAMS.profiles["coke_can"])
 ALL_ITEMS = (EGG, TOMATO, ONION, ROLL, CAN)
 
 UP, DOWN = (0.0, 0.0, 1.0), (0.0, 0.0, -1.0)
@@ -62,7 +61,7 @@ CREEPING, ROLLING = BodyVelocity((0.1, 0.0, 0.0)), BodyVelocity((0.3, 0.4, 0.0))
 
 def heavy(item, mass_kg, number=1):
     profile = replace(item.profile, mass_kg=mass_kg)
-    return Item(f"{item.profile.cls.value}_{number:02d}", profile)
+    return Item(f"{item.profile.cls}_{number:02d}", profile)
 
 
 def height_of(item):
@@ -229,7 +228,7 @@ def test_supporters_share_the_weight():
     assert gate(put(ROLL, height_of(EGG)), four_eggs()).approved
     decision = gate(put(heavy(ROLL, 1.9), height_of(EGG)), four_eggs())
     assert decision.reason is VetoReason.STACK_OVERLOAD
-    assert decision.item_id.startswith(ItemClass.LOOSE_EGG)
+    assert decision.item_id.startswith("loose_egg")
     # axial load: pressed from above and held from below
     assert decision.value == pytest.approx((2 * 1.9 / 4 + EGG.profile.mass_kg) * GRAVITY)
 
@@ -460,7 +459,7 @@ def test_rupture_latches_and_is_reported_once():
     }
     judge.start_episode([EGG, TOMATO], limits)
     _, faults = run(judge, EGG, [push(force)], 2 * STEPS)
-    assert [(f.item_id, f.cls) for f in faults] == [(EGG.item_id, ItemClass.LOOSE_EGG)]
+    assert [(f.item_id, f.cls) for f in faults] == [(EGG.item_id, "loose_egg")]
     first_step_over = math.floor(limit * STEPS / force) + 1
     assert faults[0].time_s == pytest.approx(first_step_over * DT)
 

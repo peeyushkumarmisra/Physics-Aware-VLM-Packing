@@ -16,7 +16,6 @@ import yaml
 
 from packing.schema import (
     Item,
-    ItemClass,
     ItemProfile,
     Limits,
     Params,
@@ -75,14 +74,12 @@ def load_benchmark_params(path: str | Path) -> BenchmarkParams:
         raise ValueError("benchmark counts must be positive")
     if min(bench.seed, bench.max_replans, bench.min_gap_m) < 0:
         raise ValueError("seed, max_replans and min_gap_m must not be negative")
-    if bench.max_per_class * len(ItemClass) < bench.items_per_order:
-        raise ValueError("max_per_class is too small to fill an order")
     return bench
 
 
 def draw_item_sets(
-    params: BenchmarkParams, profiles: Mapping[ItemClass, ItemProfile]
-) -> tuple[tuple[ItemClass, ...], ...]:
+    params: BenchmarkParams, profiles: Mapping[str, ItemProfile]
+) -> tuple[tuple[str, ...], ...]:
     """
     Purpose:    Picks the orders to pack, each mixing fragile and robust, so order matters.
     Input:      params, BenchmarkParams. profiles, read for their fragile flag.
@@ -93,7 +90,7 @@ def draw_item_sets(
     """
     candidates = [
         classes
-        for classes in combinations_with_replacement(sorted(ItemClass), params.items_per_order)
+        for classes in combinations_with_replacement(sorted(profiles), params.items_per_order)
         if max(Counter(classes).values()) <= params.max_per_class
         and len({profiles[cls].fragile for cls in classes}) > 1
     ]

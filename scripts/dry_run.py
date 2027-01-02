@@ -19,7 +19,7 @@ from packing.orchestrator import run_episode
 from packing.planners.binary_fragile import BinaryFragilePlanner
 from packing.planners.gemini import GeminiPlanner
 from packing.planners.rule_based import RuleBasedPlanner
-from packing.schema import Item, ItemClass, Params, StagedItem, load_params
+from packing.schema import Item, Params, StagedItem, load_params
 from packing.staging import observe
 
 ROOT = Path(__file__).parents[1]
@@ -31,7 +31,7 @@ PLANNERS = {
 
 
 def stage_items(
-    classes: Sequence[ItemClass], params: Params, rng: np.random.Generator
+    classes: Sequence[str], params: Params, rng: np.random.Generator
 ) -> tuple[StagedItem, ...]:
     """
     Purpose:    Lays out an order in the staging area, in random places, without collisions.
@@ -71,7 +71,7 @@ def main() -> None:
     parser.add_argument("--mixed", action="store_true", help="random classes with repeats")
     args = parser.parse_args()
     params, rng = load_params(ROOT / "params.yaml"), np.random.default_rng(args.seed)
-    classes = list(ItemClass)
+    classes = list(params.profiles)
     if args.mixed:
         classes = [classes[i] for i in rng.integers(len(classes), size=len(classes))]
     observed = observe(stage_items(classes, params, rng), params.staging, params.profiles, rng)

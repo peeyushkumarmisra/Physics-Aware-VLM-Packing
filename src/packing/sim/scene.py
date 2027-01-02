@@ -16,17 +16,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from packing.schema import (
-    Area,
-    Item,
-    ItemClass,
-    ItemProfile,
-    Params,
-    PlacedItem,
-    Shape,
-    StagedItem,
-    Vec3,
-)
+from packing.schema import Area, Item, ItemProfile, Params, PlacedItem, Shape, StagedItem, Vec3
 from packing.sim.params import GripperParams, SimParams, SolverParams, WorkcellParams
 
 ARM_XML = Path(__file__).parent / "assets" / "ur5e" / "ur5e.xml"
@@ -361,9 +351,7 @@ def add_item(
         size=size,
         mass=profile.mass_kg,
         condim=solver.condim,
-        friction=(
-            solver.egg_friction if profile.cls is ItemClass.LOOSE_EGG else solver.item_friction
-        ),
+        friction=(solver.egg_friction if profile.cls == "loose_egg" else solver.item_friction),
         solref=item_solref(profile, solver),
         solimp=solver.solimp,
         rgba=(*profile.color_rgb, 1.0),
@@ -426,7 +414,7 @@ def build_scene(
     for entry in staged:
         add_item(spec, entry.item, entry.position_m, entry.yaw_rad, sim.solver)
         profile = entry.item.profile
-        if profile.cls is ItemClass.LOOSE_EGG:
+        if profile.cls == "loose_egg":
             radius = egg_cup_radius(profile, cell)
             _add_egg_cup(spec, entry.item.item_id, entry.position_m, radius, cell)
     bag = spec.body(TEST_BOX if add_bag is None else POLYBAG)

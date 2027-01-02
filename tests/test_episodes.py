@@ -107,7 +107,6 @@ def test_true_limits_stay_in_spread():
         {"seed": -1},
         {"max_replans": -1},
         {"min_gap_m": -0.01},
-        {"max_per_class": 1, "items_per_order": 6},
         {"source": "guess"},
     ],
 )
@@ -123,6 +122,8 @@ def test_bad_params_are_refused(tmp_path, change):
 def test_impossible_requests_are_refused():
     with pytest.raises(ValueError, match="item sets exist"):
         draw_item_sets(replace(BENCH, item_sets=10**6), PARAMS.profiles)
+    with pytest.raises(ValueError, match="item sets exist"):
+        draw_item_sets(replace(BENCH, max_per_class=1, items_per_order=6), PARAMS.profiles)
     tiny_area = replace(PARAMS.staging_area, size_m=PARAMS.bag_size_m)
     with pytest.raises(ValueError, match="cells"):
         make_episodes(replace(PARAMS, staging_area=tiny_area), BENCH)

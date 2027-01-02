@@ -10,11 +10,11 @@ import numpy as np
 import pytest
 
 from packing.halt import UNITS, EmergencyHalt, HaltedError, Phase, fault_to_dict, write_report
-from packing.schema import ContactSource, FaultReport, ItemClass, Metric, MonitorResult, Status
+from packing.schema import ContactSource, FaultReport, Metric, MonitorResult, Status
 
 EGG_FAULT = FaultReport(
     item_id="loose_egg_01",
-    cls=ItemClass.LOOSE_EGG,
+    cls="loose_egg",
     tripped_metric=Metric.LATERAL_NORMAL,
     contact_source=ContactSource.GRIPPER,
     value=18.5,
@@ -23,9 +23,7 @@ EGG_FAULT = FaultReport(
     raw_peak_shear_N=3.0,
     time_s=1.25,
 )
-TOMATO_FAULT = replace(
-    EGG_FAULT, item_id="tomato_01", cls=ItemClass.TOMATO, tripped_metric=Metric.SHEAR
-)
+TOMATO_FAULT = replace(EGG_FAULT, item_id="tomato_01", cls="tomato", tripped_metric=Metric.SHEAR)
 OK = MonitorResult(Status.OK, {})
 WARNING = MonitorResult(Status.WARNING, {})
 RUPTURE = MonitorResult(Status.RUPTURE, {}, (EGG_FAULT,))

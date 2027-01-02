@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from packing.placer import candidate_poses, packing_density_pct
-from packing.schema import BagState, Item, ItemClass, TargetPose, load_params
+from packing.schema import BagState, Item, TargetPose, load_params
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
 PLANNING = PARAMS.planning
@@ -26,15 +26,15 @@ def _item(cls, number=1, half_extents_m=None):
     profile = PARAMS.profiles[cls]
     if half_extents_m is not None:
         profile = replace(profile, half_extents_m=half_extents_m)
-    return Item(f"{cls.value}_{number:02d}", profile)
+    return Item(f"{cls}_{number:02d}", profile)
 
 
-CAN = _item(ItemClass.COKE_CAN)
-EGG = _item(ItemClass.LOOSE_EGG)
-ONION = _item(ItemClass.ONION)
-PAPER = _item(ItemClass.TISSUE_ROLL)
-FIVE = [_item(cls) for cls in ItemClass]
-LONG = _item(ItemClass.ONION, half_extents_m=(0.06, 0.03, 0.03))
+CAN = _item("coke_can")
+EGG = _item("loose_egg")
+ONION = _item("onion")
+PAPER = _item("tissue_roll")
+FIVE = [_item(cls) for cls in PARAMS.profiles]
+LONG = _item("onion", half_extents_m=(0.06, 0.03, 0.03))
 
 
 def _slots(item, bag, params=PLANNING, no_stack_on=()):
@@ -86,7 +86,7 @@ def test_first_item_stands_on_the_floor_in_the_corner(item):
 
 def test_random_orders_never_collide_and_stay_in_the_bag():
     rng = np.random.default_rng(0)
-    classes = list(ItemClass)
+    classes = list(PARAMS.profiles)
     stacked = False
     for _ in range(RANDOM_ORDERS):
         bag = EMPTY
@@ -119,7 +119,7 @@ def test_nothing_is_yielded_when_the_bag_is_too_small():
 
 def test_best_stacked_slot_is_centred_even_off_the_grid():
     below = TargetPose(0.013, 0.007, _half(CAN)[2])
-    slots = _slots(CAN, EMPTY.with_item(_item(ItemClass.COKE_CAN, 2), below))
+    slots = _slots(CAN, EMPTY.with_item(_item("coke_can", 2), below))
     best = next(s for s in slots if s.z > below.z)
     assert (best.x, best.y) == pytest.approx((below.x, below.y))
     assert best.z == pytest.approx(3 * below.z)
@@ -131,7 +131,7 @@ def test_poor_support_is_skipped_and_two_supports_add_up():
     assert _slots(PAPER, one) == []
     gap = radius + PLANNING.clearance_m / 2
     two = EMPTY.with_item(ONION, TargetPose(-gap, 0.0, hz))
-    two = two.with_item(_item(ItemClass.ONION, 2), TargetPose(gap, 0.0, hz))
+    two = two.with_item(_item("onion", 2), TargetPose(gap, 0.0, hz))
     slots = _slots(PAPER, two)
     assert slots
     assert [s.z for s in slots] == pytest.approx([2 * hz + _half(PAPER)[2]] * len(slots))
@@ -186,10 +186,10 @@ def test_slots_are_repeatable_distinct_and_cover_every_height():
 def test_five_typical_items_fit_unless_the_wide_roll_comes_too_late():
     stuck = [order for order in itertools.permutations(FIVE) if not _fits(EMPTY, order)]
     # the roll needs free floor, because nothing may stand on one round top
-    wide_first = (ItemClass.TOMATO, ItemClass.ONION, ItemClass.COKE_CAN)
+    wide_first = ("tomato", "onion", "coke_can")
     for order in stuck:
         classes = [item.profile.cls for item in order]
-        roll = classes.index(ItemClass.TISSUE_ROLL)
+        roll = classes.index("tissue_roll")
         assert all(classes.index(cls) < roll for cls in wide_first)
 
 
@@ -211,8 +211,8 @@ def test_neighbours_keep_clear_of_a_long_item():
 
 
 def test_density_matches_a_hand_calculation():
-    can = _item(ItemClass.COKE_CAN, half_extents_m=(0.033, 0.033, 0.061))
-    egg = _item(ItemClass.LOOSE_EGG, half_extents_m=(0.022, 0.022, 0.029))
+    can = _item("coke_can", half_extents_m=(0.033, 0.033, 0.061))
+    egg = _item("loose_egg", half_extents_m=(0.022, 0.022, 0.029))
     bag = BagState((0.20, 0.16, 0.30))
     assert packing_density_pct(bag) == 0
     bag = bag.with_item(can, TargetPose(0.0, 0.0, 0.061))

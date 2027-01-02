@@ -183,8 +183,8 @@ def main() -> None:
             rows.append(
                 {
                     **name,
-                    "item": item.profile.cls.value,
-                    "lands_on": "table" if on is None else on.profile.cls.value,
+                    "item": item.profile.cls,
+                    "lands_on": "table" if on is None else on.profile.cls,
                     "floor_active": stiff < 2 * timestep,
                     **row,
                 }

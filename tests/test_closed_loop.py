@@ -14,7 +14,6 @@ from packing.schema import (
     EpisodeResult,
     EpisodeStatus,
     Item,
-    ItemClass,
     PackStep,
     Plan,
     PlanDecision,
@@ -28,8 +27,8 @@ from packing.schema import (
 )
 
 PARAMS = load_params(Path(__file__).parents[1] / "params.yaml")
-EGG = StagedItem(Item("loose_egg_01", PARAMS.profiles[ItemClass.LOOSE_EGG]), (0.0, 0.0, 0.0))
-CAN = StagedItem(Item("coke_can_01", PARAMS.profiles[ItemClass.COKE_CAN]), (0.0, 0.0, 0.0))
+EGG = StagedItem(Item("loose_egg_01", PARAMS.profiles["loose_egg"]), (0.0, 0.0, 0.0))
+CAN = StagedItem(Item("coke_can_01", PARAMS.profiles["coke_can"]), (0.0, 0.0, 0.0))
 GOOD, BAD = ("coke_can_01", "loose_egg_01"), ("loose_egg_01", "coke_can_01")
 VETO = VetoRecord("coke_can_01", PlanDecision(False, VetoReason.STACK_OVERLOAD, "loose_egg_01"))
 
