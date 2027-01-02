@@ -185,6 +185,26 @@ tunable: # :ST:
         yaw_steps: 24 # :SP:
         # a gap this wide beside every finger is good enough
         enough_gap_m: 0.004 # :SP:
+    # messy table: items dropped at random angles
+    table: # :SP:
+        source: estimate # :SP:
+        # free fall of every item
+        drop_height_m: 0.02 # :SP:
+        # random spots tried per item; the one with the most room wins
+        spot_tries: 50 # :SP:
+        # pull towards one point, which pushes the items against each other
+        gather_accel_m_per_s2: 1.5 # :SP:
+        gather_s: 1.5 # :SP:
+        # closer to the point than this the pull fades out, so nothing swings around it
+        gather_radius_m: 0.05 # :SP:
+        # share of the items that get a push, and its speed
+        roll_share: 0.4 # :SP:
+        roll_speed_m_per_s: 0.3 # :SP:
+        # an item lies still once it was slower than this for still_s
+        still_speed_m_per_s: 0.01 # :SP:
+        still_s: 0.2 # :SP:
+        check_every_s: 0.02 # :SP:
+        max_settle_s: 5.0 # :SP:
     # scripts/sweep_solver.py and scripts/check_stacks.py; no arm involved
     sweep: # :SP:
         source: estimate # :SP:

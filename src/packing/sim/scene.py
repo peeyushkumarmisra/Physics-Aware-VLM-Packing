@@ -388,6 +388,7 @@ def build_scene(
     add_bag: Callable[[mujoco.MjSpec], None] | None = None,
     visuals: bool = True,
     with_arm: bool = True,
+    egg_cups: bool = True,
 ) -> Scene:
     """
     Purpose:    The whole work cell of one episode.
@@ -395,6 +396,7 @@ def build_scene(
                 lie in the bag. add_bag, function that adds the polybag with a body named
                 "bag"; None adds the rigid test box. visuals, False leaves out the arm meshes.
                 with_arm, False gives table, bag and items only, for the physics checks.
+                egg_cups, False leaves out the rings that hold staged eggs upright.
     Output:     Scene.
     Complexity: O(items) time and memory, plus the arm.
     Hazards:    ValueError from MuJoCo if two items share an item_id.
@@ -421,7 +423,7 @@ def build_scene(
     for entry in staged:
         add_item(spec, entry.item, entry.position_m, entry.yaw_rad, sim.solver)
         profile = entry.item.profile
-        if profile.cls == "loose_egg":
+        if egg_cups and profile.cls == "loose_egg":
             radius = egg_cup_radius(profile, cell)
             _add_egg_cup(spec, entry.item.item_id, entry.position_m, radius, cell)
     bag = spec.body(TEST_BOX if add_bag is None else POLYBAG)
