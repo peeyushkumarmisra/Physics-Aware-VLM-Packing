@@ -18,3 +18,5 @@ mujoco==4.2.0 # :SP:
 # neural networks for the RL grasp policy (V2); CUDA 12.6 build for the GTX 1650
 --extra-index-url https://download.pytorch.org/whl/cu126 # :SP:
 torch==2.14.1+cu126 # :SP:
+# ready-made Mask R-CNN for the camera (v2); same CUDA build as torch
+torchvision==0.29.1+cu126 # :SP:
