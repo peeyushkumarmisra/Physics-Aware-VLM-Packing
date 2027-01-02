@@ -37,7 +37,7 @@ Breakdown and plot, one run per order and system: [results/smoke](results/smoke/
 
 ## The problem
 
-Heavy things go at the bottom, and that rule fails when it leaves no room for the toilet paper. Once an item is in the bag no camera sees it, so the robot can't check whether the egg survived. A "fragile" label doesn't say how much weight an item can carry either.
+Heavy things go at the bottom, and that rule fails when it leaves no room for the tissue roll. Once an item is in the bag no camera sees it, so the robot can't check whether the egg survived. A "fragile" label doesn't say how much weight an item can carry either.
 
 ## How it works
 

@@ -76,7 +76,7 @@ LOOKS = {
     ItemClass.ONION: Look(
         ONION_SKIN, ONION_SKIN, ONION_ROOT, disc_radius=0.2, stripe_depth=0.25, shine=0.3
     ),
-    ItemClass.TOILET_PAPER: Look(PAPER_WHITE, PAPER_WHITE, CARDBOARD, disc_radius=0.38),
+    ItemClass.TISSUE_ROLL: Look(PAPER_WHITE, PAPER_WHITE, CARDBOARD, disc_radius=0.38),
     ItemClass.COKE_CAN: Look(CAN_RED, CAN_RIM, CAN_LID, disc_radius=0.8, shine=1.0),
 }
 GEOM_TYPES = {

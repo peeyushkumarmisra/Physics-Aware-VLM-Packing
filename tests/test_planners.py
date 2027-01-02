@@ -36,8 +36,8 @@ from packing.staging import observe
 ROOT = Path(__file__).parents[1]
 PARAMS = load_params(ROOT / "params.yaml")
 # not sorted in any useful way, so no planner passes by keeping the input order
-IDS = ("tomato_01", "loose_egg_01", "coke_can_01", "toilet_paper_01", "onion_01")
-GOOD_ORDER = ["coke_can_01", "onion_01", "toilet_paper_01", "tomato_01", "loose_egg_01"]
+IDS = ("tomato_01", "loose_egg_01", "coke_can_01", "tissue_roll_01", "onion_01")
+GOOD_ORDER = ["coke_can_01", "onion_01", "tissue_roll_01", "tomato_01", "loose_egg_01"]
 GOOD_ANSWER = json.dumps({"order": GOOD_ORDER, "rationale": "test"})
 
 
@@ -69,7 +69,7 @@ class FakeClient:
 def test_rule_based_packs_heaviest_first():
     request = make_request()
     plan = check_plan(RuleBasedPlanner().plan(request), request)
-    by_mass = ["coke_can_01", "onion_01", "tomato_01", "toilet_paper_01", "loose_egg_01"]
+    by_mass = ["coke_can_01", "onion_01", "tomato_01", "tissue_roll_01", "loose_egg_01"]
     assert list(plan.order) == by_mass
     assert not plan.no_stack_on
 
@@ -88,7 +88,7 @@ def test_binary_fragile_packs_fragile_last_and_protects_it():
     request = make_request((*IDS, "loose_egg_02"))
     plan = check_plan(BinaryFragilePlanner().plan(request), request)
     fragile = ["tomato_01", "loose_egg_01", "loose_egg_02"]
-    assert list(plan.order) == ["coke_can_01", "onion_01", "toilet_paper_01", *fragile]
+    assert list(plan.order) == ["coke_can_01", "onion_01", "tissue_roll_01", *fragile]
     assert plan.no_stack_on == set(fragile)
 
 

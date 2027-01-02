@@ -26,7 +26,7 @@ OFFSETS_M = {
     ItemClass.LOOSE_EGG: (-0.20, -0.10),
     ItemClass.TOMATO: (-0.05, -0.12),
     ItemClass.ONION: (0.12, -0.10),
-    ItemClass.TOILET_PAPER: (-0.12, 0.09),
+    ItemClass.TISSUE_ROLL: (-0.12, 0.09),
     ItemClass.COKE_CAN: (0.15, 0.08),
 }
 MOVE_M = 0.03

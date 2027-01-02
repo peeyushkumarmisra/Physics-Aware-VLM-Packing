@@ -32,7 +32,7 @@ def _item(cls, number=1, half_extents_m=None):
 CAN = _item(ItemClass.COKE_CAN)
 EGG = _item(ItemClass.LOOSE_EGG)
 ONION = _item(ItemClass.ONION)
-PAPER = _item(ItemClass.TOILET_PAPER)
+PAPER = _item(ItemClass.TISSUE_ROLL)
 FIVE = [_item(cls) for cls in ItemClass]
 LONG = _item(ItemClass.ONION, half_extents_m=(0.06, 0.03, 0.03))
 
@@ -189,7 +189,7 @@ def test_five_typical_items_fit_unless_the_wide_roll_comes_too_late():
     wide_first = (ItemClass.TOMATO, ItemClass.ONION, ItemClass.COKE_CAN)
     for order in stuck:
         classes = [item.profile.cls for item in order]
-        roll = classes.index(ItemClass.TOILET_PAPER)
+        roll = classes.index(ItemClass.TISSUE_ROLL)
         assert all(classes.index(cls) < roll for cls in wide_first)
 
 

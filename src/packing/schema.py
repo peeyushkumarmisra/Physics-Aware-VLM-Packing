@@ -23,7 +23,7 @@ class ItemClass(StrEnum):
     LOOSE_EGG = "loose_egg"
     TOMATO = "tomato"
     ONION = "onion"
-    TOILET_PAPER = "toilet_paper"
+    TISSUE_ROLL = "tissue_roll"
     COKE_CAN = "coke_can"
 
 

@@ -6,7 +6,7 @@
             "coke_can_01": "coke_can",
             "onion_01": "onion",
             "tomato_01": "tomato",
-            "toilet_paper_01": "toilet_paper",
+            "tissue_roll_01": "tissue_roll",
             "loose_egg_01": "loose_egg"
         },
         "bag_size_m": [
@@ -19,7 +19,7 @@
     "order": [
         "coke_can_01",
         "onion_01",
-        "toilet_paper_01",
+        "tissue_roll_01",
         "tomato_01",
         "loose_egg_01"
     ],

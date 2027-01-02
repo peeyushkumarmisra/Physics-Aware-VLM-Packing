@@ -205,7 +205,7 @@ SCENARIOS = (
     ),
     Scenario(
         "long squash",
-        ItemClass.TOILET_PAPER,
+        ItemClass.TISSUE_ROLL,
         Metric.BRUISE_DURATION,
         ContactSource.NEIGHBOR_ITEM,
         _long_squash,

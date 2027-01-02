@@ -83,11 +83,11 @@ tunable: # :ST:
         squeeze_rise_m: 0.05 # :SP:
         squeeze_speed_rad_per_s: 0.1 # :SP:
         # packed order for the demo and the tests: class, then x, y, z of the centre in the bag
-        # frame, m. Can and toilet paper on the floor, tomato and egg on the toilet paper
+        # frame, m. Can and tissue roll on the floor, tomato and egg on the tissue roll
         layout: # :SP:
             - [coke_can, -0.060, -0.040, 0.061] # :SP:
             - [onion, -0.060, 0.040, 0.036] # :SP:
-            - [toilet_paper, 0.040, 0.020, 0.050] # :SP:
+            - [tissue_roll, 0.040, 0.020, 0.050] # :SP:
             - [tomato, 0.060, 0.030, 0.128] # :SP:
             - [loose_egg, 0.000, 0.000, 0.129] # :SP:
     forced_failures: # :SP:
@@ -428,7 +428,7 @@ fixed: # :ST:
                 max_shear_force_N: 30.0 # :SP:
                 max_force_rate_N_per_s: 3000.0 # :SP:
                 max_soft_duration_s: 10.0 # :SP:
-        toilet_paper: # :SP:
+        tissue_roll: # :SP:
             source: estimate # :SP:
             shape: cylinder # :SP:
             half_extents_m: [0.055, 0.055, 0.050] # :SP:

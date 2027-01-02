@@ -76,7 +76,7 @@ def test_resting_item_weighs_m_g_and_stays_calm(cls):
 
 
 def test_stacked_items_see_each_other():
-    can, roll = item(ItemClass.COKE_CAN), item(ItemClass.TOILET_PAPER)
+    can, roll = item(ItemClass.COKE_CAN), item(ItemClass.TISSUE_ROLL)
     low, high = (i.profile.half_extents_m[2] for i in (roll, can))
     placed = [
         PlacedItem(roll, TargetPose(0, 0, low)),

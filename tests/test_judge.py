@@ -48,7 +48,7 @@ EGG = Item("loose_egg_01", PARAMS.profiles[ItemClass.LOOSE_EGG])
 ROUND_TOMATO = Item("tomato_01", PARAMS.profiles[ItemClass.TOMATO])
 TOMATO = flat(ROUND_TOMATO)
 ONION = Item("onion_01", PARAMS.profiles[ItemClass.ONION])
-ROLL = Item("toilet_paper_01", PARAMS.profiles[ItemClass.TOILET_PAPER])
+ROLL = Item("tissue_roll_01", PARAMS.profiles[ItemClass.TISSUE_ROLL])
 CAN = Item("coke_can_01", PARAMS.profiles[ItemClass.COKE_CAN])
 ALL_ITEMS = (EGG, TOMATO, ONION, ROLL, CAN)
 

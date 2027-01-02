@@ -7,8 +7,8 @@
             "item_01": "loose_egg",
             "item_02": "loose_egg",
             "item_03": "onion",
-            "item_04": "toilet_paper",
-            "item_05": "toilet_paper"
+            "item_04": "tissue_roll",
+            "item_05": "tissue_roll"
         },
         "bag_size_m": [
             0.2,
