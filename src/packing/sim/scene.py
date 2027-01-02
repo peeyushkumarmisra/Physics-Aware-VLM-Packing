@@ -55,13 +55,6 @@ GEOM_TYPES = {
     Shape.SPHERE: mujoco.mjtGeom.mjGEOM_SPHERE,
     Shape.CYLINDER: mujoco.mjtGeom.mjGEOM_CYLINDER,
 }
-COLORS = {
-    ItemClass.LOOSE_EGG: (0.93, 0.84, 0.72, 1.0),
-    ItemClass.TOMATO: (0.85, 0.16, 0.12, 1.0),
-    ItemClass.ONION: (0.76, 0.52, 0.22, 1.0),
-    ItemClass.TISSUE_ROLL: (0.96, 0.96, 0.96, 1.0),
-    ItemClass.COKE_CAN: (0.70, 0.05, 0.08, 1.0),
-}
 HARD = -1
 GRAY, DARK, PAD_COLOR, GLASS = (
     (0.65, 0.65, 0.68, 1.0),
@@ -373,7 +366,7 @@ def add_item(
         ),
         solref=item_solref(profile, solver),
         solimp=solver.solimp,
-        rgba=COLORS[profile.cls],
+        rgba=(*profile.color_rgb, 1.0),
     )
 
 

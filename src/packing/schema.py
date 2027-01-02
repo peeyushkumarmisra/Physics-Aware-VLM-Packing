@@ -1,12 +1,13 @@
 """
 schema.py
-What:  Shared data formats of the whole project, the params.yaml loader and the true-limit sampler.
-Core:  sample_true_limits, item_contract, Limits.get
-Shell: load_params
+What:  Shared data formats, the loaders of params.yaml and objects.csv, and the limit sampler.
+Core:  sample_true_limits, item_contract, Limits.get, _profile
+Shell: load_params, load_objects
 Frames: the bag frame has its origin at the centre of the bag floor, z up. TargetPose is in the
         bag frame; staging poses and BodyPose are in the world frame. Units are SI.
 """
 
+import csv
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from enum import StrEnum
@@ -151,6 +152,7 @@ class ItemProfile:
     soft_ratio: float
     soft_ratio_overrides: Mapping[Metric, float]
     nominal_limits: Limits
+    color_rgb: Vec3
 
     def __post_init__(self) -> None:
         """
@@ -461,6 +463,64 @@ def _block(raw: Mapping) -> dict:
     return {k: tuple(v) if isinstance(v, list) else v for k, v in raw.items() if k != "source"}
 
 
+def _profile(row: Mapping[str, str]) -> ItemProfile:
+    """
+    Purpose:    Turns one row of objects.csv into the profile every other module works with.
+    Input:      row, column name -> text. Sizes are full sizes in m, as a ruler shows them.
+    Output:     ItemProfile. An empty limit means the object has no such limit.
+    Complexity: O(1) time, O(1) memory.
+    Hazards:    KeyError, TypeError or ValueError on a missing column or a bad value.
+    """
+    shape = Shape(row["shape"])
+    half = tuple(float(row[name]) / 2 for name in ("size_x_m", "size_y_m", "size_z_m"))
+    # CONTRACT
+    if not row["name"]:
+        raise ValueError("the name is empty")
+    equal = {Shape.SPHERE: half, Shape.CYLINDER: half[:-1]}.get(shape, ())
+    if len(set(equal)) > 1:
+        raise ValueError("a sphere needs three equal sizes, a cylinder equal x and y")
+    red, green, blue = map(float, row["color_rgb"].split())
+    overrides = (pair.split("=") for pair in row["soft_ratio_overrides"].split())
+    limits = {f.name: float(row[f.name]) for f in fields(Limits) if row[f.name]}
+    return ItemProfile(
+        cls=ItemClass(row["name"]),
+        source=Source(row["source"]),
+        shape=shape,
+        half_extents_m=half,
+        mass_kg=float(row["mass_kg"]),
+        stiffness_N_per_m=float(row["stiffness_N_per_m"]),
+        fragile={"true": True, "false": False}[row["fragile"].lower()],
+        soft_ratio=float(row["soft_ratio"]),
+        soft_ratio_overrides={Metric(metric): float(ratio) for metric, ratio in overrides},
+        nominal_limits=Limits(**limits),
+        color_rgb=(red, green, blue),
+    )
+
+
+def load_objects(path: str | Path) -> dict[ItemClass, ItemProfile]:
+    """
+    Purpose:    Reads the object database, so a new value in the CSV reaches the whole project.
+    Input:      path to objects.csv, one row per object.
+    Output:     Object name -> ItemProfile, in the order of the rows.
+    Complexity: O(file size) time and memory.
+    Hazards:    ValueError that names the line if a value is missing or bad, or a name is used
+                twice. The row order matters: seeded runs draw objects by position.
+    """
+    profiles = {}
+    with Path(path).open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            try:
+                profile = _profile(row)
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError(f"{path}, line {reader.line_num}: {error!r}") from error
+            # CONTRACT
+            if profile.cls in profiles:
+                raise ValueError(f"{path}, line {reader.line_num}: {profile.cls} is there twice")
+            profiles[profile.cls] = profile
+    return profiles
+
+
 def load_params(path: str | Path) -> Params:
     """
     Purpose:    Single entry point for every number in the project.
@@ -472,16 +532,6 @@ def load_params(path: str | Path) -> Params:
     """
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     tunable, fixed = raw["tunable"], raw["fixed"]
-    profiles = {}
-    for name, entry in fixed["items"].items():
-        values = _block(entry)
-        values["shape"] = Shape(values["shape"])
-        values["nominal_limits"] = Limits(**values["nominal_limits"])
-        values["soft_ratio_overrides"] = {
-            Metric(k): v for k, v in values["soft_ratio_overrides"].items()
-        }
-        cls = ItemClass(name)
-        profiles[cls] = ItemProfile(cls=cls, source=Source(entry["source"]), **values)
     params = Params(
         monitor=MonitorParams(**_block(tunable["monitor"])),
         planning=PlanningParams(**_block(tunable["planning"])),
@@ -490,7 +540,7 @@ def load_params(path: str | Path) -> Params:
         gravity_m_per_s2=fixed["gravity_m_per_s2"],
         bag_size_m=_block(fixed["bag"])["size_m"],
         staging_area=Area(**_block(fixed["staging_area"])),
-        profiles=profiles,
+        profiles=load_objects(Path(path).parent / fixed["objects_csv"]),
     )
     # CONTRACT
     speeds = params.planning.approach_speeds_m_per_s

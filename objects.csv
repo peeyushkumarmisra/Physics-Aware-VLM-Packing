@@ -1,0 +1,6 @@
+name,shape,size_x_m,size_y_m,size_z_m,mass_kg,stiffness_N_per_m,fragile,color_rgb,soft_ratio,soft_ratio_overrides,max_total_normal_force_N,max_peak_contact_force_N,max_shear_force_N,max_force_rate_N_per_s,max_soft_duration_s,max_axial_normal_force_N,max_lateral_normal_force_N,source
+loose_egg,ellipsoid,0.044,0.044,0.058,0.06,10000,true,0.93 0.84 0.72,0.75,,12,5,4,300,2,9,8,estimate
+tomato,ellipsoid,0.066,0.066,0.056,0.12,3000,true,0.85 0.16 0.12,0.75,,25,12,8,600,3,,,estimate
+onion,sphere,0.072,0.072,0.072,0.17,20000,false,0.76 0.52 0.22,0.75,,120,60,30,3000,10,,,estimate
+tissue_roll,cylinder,0.11,0.11,0.1,0.1,2000,false,0.96 0.96 0.96,0.75,,20,10,10,800,5,,,estimate
+coke_can,cylinder,0.066,0.066,0.122,0.37,50000,false,0.70 0.05 0.08,0.75,,400,150,100,10000,30,,,estimate
