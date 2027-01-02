@@ -205,6 +205,28 @@ tunable: # :ST:
         still_s: 0.2 # :SP:
         check_every_s: 0.02 # :SP:
         max_settle_s: 5.0 # :SP:
+    # labelled pictures for the detector, made by scripts/make_pictures.py
+    pictures: # :SP:
+        source: estimate # :SP:
+        # same seed, same pictures
+        seed: 0 # :SP:
+        # messy tables per group: to learn from, to pick the best epoch, to score at the end
+        tables: {train: 300, val: 30, test: 50} # :SP:
+        views_per_table: 4 # :SP:
+        # fewest and most items on one table
+        items_per_table: [3, 12] # :SP:
+        # hand position above the middle of the staging area, and how far it varies
+        view_height_m: 0.25 # :SP:
+        view_spread_m: [0.12, 0.08, 0.04] # :SP:
+        view_tries: 20 # :SP:
+        # changes of light and colour, so the detector does not rely on one exact shade
+        light_range: [0.6, 1.3] # :SP:
+        color_spread: 0.08 # :SP:
+        table_color_range: [0.1, 0.8] # :SP:
+        # an item with fewer visible pixels is not labelled; a whole egg has about 1800
+        min_item_px: 300 # :SP:
+        # one simulation each; about 6 to 8 suit the 8-core laptop, fewer if memory runs out
+        workers: 6 # :SP:
     # scripts/sweep_solver.py and scripts/check_stacks.py; no arm involved
     sweep: # :SP:
         source: estimate # :SP:
