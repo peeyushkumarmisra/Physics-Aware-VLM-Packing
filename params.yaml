@@ -251,6 +251,24 @@ tunable: # :ST:
         min_overlap: 0.7 # :SP:
         # phase goal: part of every object type that must be found with the right name
         target_found: 0.95 # :SP:
+    # position and tilt from outline and depth; the check is scripts/check_coordinates.py
+    pose: # :SP:
+        source: estimate # :SP:
+        # seen surface points used per item
+        points: 400 # :SP:
+        # first guesses of the tilt, and steps of each fit
+        starts: 24 # :SP:
+        steps: 40 # :SP:
+        # points further than this from the surface count less and less
+        noise_m: 0.002 # :SP:
+        # keeps a step small in directions the points say nothing about
+        damping: 0.0001 # :SP:
+        # new messy tables for the check, and pictures of each
+        tables: 25 # :SP:
+        views_per_table: 2 # :SP:
+        # phase goal: this share of every object type within goal_m of the true centre
+        goal_m: 0.005 # :SP:
+        goal_share: 0.9 # :SP:
     # scripts/sweep_solver.py and scripts/check_stacks.py; no arm involved
     sweep: # :SP:
         source: estimate # :SP:

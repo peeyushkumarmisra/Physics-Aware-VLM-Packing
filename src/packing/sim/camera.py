@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
+from packing.schema import BodyPose
 from packing.sim.params import CameraParams
 from packing.sim.scene import WRIST_CAMERA, Scene
 
@@ -78,6 +79,19 @@ class WristCamera:
         depth = self._renderer.render()
         self._renderer.disable_depth_rendering()
         return Picture(rgb, depth)
+
+    def pose(self, data: mujoco.MjData) -> BodyPose:
+        """
+        Purpose:    Where the camera was, to turn pixels into robot coordinates.
+        Input:      data, same state as for shoot().
+        Output:     BodyPose of the camera, world frame. It looks along its own -z axis, y is up
+                    in the picture.
+        Complexity: O(1) time and memory.
+        Hazards:    Follows from the joint angles, so a real arm knows it too, as exactly as its
+                    camera is mounted. Here that is perfect.
+        """
+        camera = data.camera(WRIST_CAMERA)
+        return BodyPose(tuple(camera.xpos.tolist()), camera.xmat.reshape(3, 3).copy())
 
     def true_items(self, data: mujoco.MjData) -> np.ndarray:
         """
