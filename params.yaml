@@ -370,6 +370,16 @@ fixed: # :ST:
         pad_friction: [1.0, 0.01, 0.002] # :SP:
         pad_solref: [0.01, 1.0] # :SP:
         pad_solimp: [0.9, 0.95, 0.001, 0.5, 2.0] # :SP:
+    # depth camera on the flange, beside the hand and above the bag rim. Hand frame: z towards the
+    # fingers. It looks along the fingers
+    camera: # :SP:
+        source: estimate # :SP:
+        # on the side away from finger 0, so the fingers cover only the edge of the picture
+        position_m: [-0.09, 0.0, 0.03] # :SP:
+        # vertical angle of view, close to a RealSense D435 colour picture
+        fovy_deg: 42.0 # :SP:
+        width_px: 640 # :SP:
+        height_px: 480 # :SP:
     # staging area. World frame; centre is on the table surface
     staging_area: # :SP:
         source: estimate # :SP:

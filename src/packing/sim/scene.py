@@ -5,7 +5,8 @@ Core:  item_solref, egg_cup_radius, staging_layout
 Shell: add_test_box, build_gripper, build_scene (they edit or compile a model)
 Names: bodies "arm/...", "arm/hand/..."; each item body and geom is named after its item_id.
 Values: HARD is the contact priority of table and walls. It is below that of the items, so an
-        item touching them keeps its own softness and friction.
+        item touching them keeps its own softness and friction. FACING_FINGERS turns a MuJoCo
+        camera, which looks along its own -z, towards the fingers.
 """
 
 import math
@@ -38,6 +39,7 @@ ARM_ACTUATORS = (
 )
 ARM_BODY, HAND = "arm/base", "arm/hand/"
 WRIST_BODY, TOOL_SITE = f"{HAND}mount", f"{HAND}tool"
+WRIST_CAMERA, FACING_FINGERS = f"{HAND}camera", (0.0, 1.0, 0.0, 0.0)
 FORCE_SENSOR, TORQUE_SENSOR = f"{HAND}wrist_force", f"{HAND}wrist_torque"
 TEST_BOX, POLYBAG = "test_box", "bag"
 GEOM_TYPES = {
@@ -302,12 +304,13 @@ def _add_egg_cup(
 
 def _add_arm(spec: mujoco.MjSpec, sim: SimParams, visuals: bool) -> None:
     """
-    Purpose:    Arm with gripper on its pedestal.
+    Purpose:    Arm with gripper and wrist camera on its pedestal.
     Input:      spec to edit. sim. visuals, False leaves out the arm meshes.
     Output:     None.
     Complexity: O(mesh size) time and memory.
     Hazards:    All names get the prefix "arm/", those of the hand "arm/hand/". The pedestal is
-                decoration and must not collide with the arm's own base.
+                decoration and must not collide with the arm's own base. The camera is only a point
+                of view: it has no weight and touches nothing.
     """
     cell, world = sim.workcell, spec.worldbody
     x, y, height = cell.arm_base_m
@@ -321,7 +324,11 @@ def _add_arm(spec: mujoco.MjSpec, sim: SimParams, visuals: bool) -> None:
         conaffinity=0,
     )
     arm = _load_arm(visuals)
-    arm.attach(build_gripper(sim.gripper), site=arm.site("attachment_site"), prefix="hand/")
+    hand, camera = build_gripper(sim.gripper), sim.camera
+    hand.body("mount").add_camera(
+        name="camera", pos=camera.position_m, quat=FACING_FINGERS, fovy=camera.fovy_deg
+    )
+    arm.attach(hand, site=arm.site("attachment_site"), prefix="hand/")
     spec.attach(arm, frame=world.add_frame(pos=cell.arm_base_m), prefix="arm/")
 
 

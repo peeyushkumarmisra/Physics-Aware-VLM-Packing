@@ -1,7 +1,8 @@
 """
 params.py
 What:  Typed view of the simulation and grasp blocks of params.yaml.
-Core:  SolverParams, WorkcellParams, GripperParams, GraspParams, SweepParams, SimParams
+Core:  SolverParams, WorkcellParams, GripperParams, CameraParams, GraspParams, SweepParams,
+       SimParams
 Shell: load_sim_params
 """
 
@@ -64,6 +65,15 @@ class GripperParams:
     pad_friction: Vec3
     pad_solref: tuple[float, ...]
     pad_solimp: tuple[float, ...]
+
+
+# TYPED
+@dataclass(frozen=True)
+class CameraParams:
+    position_m: Vec3
+    fovy_deg: float
+    width_px: int
+    height_px: int
 
 
 # TYPED
@@ -134,6 +144,7 @@ class SimParams:
     solver: SolverParams
     workcell: WorkcellParams
     gripper: GripperParams
+    camera: CameraParams
     grasp: GraspParams
     sweep: SweepParams
 
@@ -183,6 +194,7 @@ def load_sim_params(path: str | Path = DEFAULT_PARAMS_PATH) -> SimParams:
         solver=read_block(fixed["solver"], SolverParams),
         workcell=read_block(fixed["workcell"], WorkcellParams),
         gripper=read_block(fixed["gripper"], GripperParams),
+        camera=read_block(fixed["camera"], CameraParams),
         grasp=read_block(tunable["grasp"], GraspParams),
         sweep=read_block(tunable["sweep"], SweepParams),
     )
