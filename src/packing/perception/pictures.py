@@ -2,7 +2,8 @@
 pictures.py
 What:  Labelled pictures of messy tables. The simulator knows every pixel, so nobody labels.
 Core:  keep_visible
-Shell: load_picture_params, make_table_pictures, save_picture, load_picture
+Shell: load_picture_params, move_to_view, make_table, make_table_pictures, save_picture,
+       load_picture
 """
 
 from collections.abc import Sequence
@@ -16,7 +17,7 @@ import yaml
 from packing.control.robot import Robot
 from packing.schema import Area, Item, Params
 from packing.sim.camera import WristCamera
-from packing.sim.messy import Mess, TableParams, drop_items
+from packing.sim.messy import Mess, MessyTable, TableParams, drop_items
 from packing.sim.params import SimParams, read_block
 from packing.sim.scene import Scene
 
@@ -121,7 +122,7 @@ def _recolor(scene: Scene, pictures: PictureParams, rng: np.random.Generator) ->
     model.light_diffuse[:] *= rng.uniform(*pictures.light_range)
 
 
-def _move_to_view(
+def move_to_view(
     robot: Robot, area: Area, pictures: PictureParams, rng: np.random.Generator
 ) -> None:
     """
@@ -142,6 +143,29 @@ def _move_to_view(
     raise ValueError(f"none of {pictures.view_tries} views is within reach")
 
 
+def make_table(
+    params: Params,
+    sim: SimParams,
+    table: TableParams,
+    pictures: PictureParams,
+    rng: np.random.Generator,
+) -> tuple[MessyTable, Mess]:
+    """
+    Purpose:    One random messy table, the same kind for training and for every check.
+    Input:      params, sim, table, pictures. rng, seeded per table.
+    Output:     MessyTable with new colours, and its level.
+    Complexity: One dropped table.
+    Hazards:    Items are drawn by position in objects.csv: a new row changes the tables.
+    """
+    count = rng.integers(*pictures.items_per_table, endpoint=True)
+    names = rng.choice(list(params.profiles), count).tolist()
+    items = [Item(f"item_{i:02d}", params.profiles[name]) for i, name in enumerate(names)]
+    mess = Mess(rng.choice(list(Mess)))
+    messy = drop_items(params, sim, table, items, mess, rng)
+    _recolor(messy.scene, pictures, rng)
+    return messy, mess
+
+
 def make_table_pictures(
     params: Params,
     sim: SimParams,
@@ -160,16 +184,12 @@ def make_table_pictures(
     """
     seed = np.random.SeedSequence(pictures.seed, spawn_key=(list(Group).index(group), number))
     rng = np.random.default_rng(seed)
-    count = rng.integers(*pictures.items_per_table, endpoint=True)
-    names = rng.choice(list(params.profiles), count).tolist()
-    items = [Item(f"item_{i:02d}", params.profiles[name]) for i, name in enumerate(names)]
-    mess = Mess(rng.choice(list(Mess)))
-    messy = drop_items(params, sim, table, items, mess, rng)
-    _recolor(messy.scene, pictures, rng)
+    messy, mess = make_table(params, sim, table, pictures, rng)
+    names = [item.profile.cls for item in messy.scene.items.values()]
     shots = []
     with WristCamera(messy.scene, sim.camera) as camera:
         for _ in range(pictures.views_per_table):
-            _move_to_view(messy.robot, params.staging_area, pictures, rng)
+            move_to_view(messy.robot, params.staging_area, pictures, rng)
             truth = camera.true_items(messy.data)
             labels, kept = keep_visible(truth, names, pictures.min_item_px)
             shots.append(LabelledPicture(camera.shoot(messy.data).rgb, labels, kept, mess))
