@@ -81,7 +81,6 @@ python3 scripts/run_benchmark.py --smoke
 | Command | What it answers |
 |---|---|
 | `python3 scripts/dry_run.py --planner rule --seed 1` | What would the plan be, without simulation? |
-| `python3 scripts/check_order.py` | Does the packing order change what breaks? |
 | `python3 scripts/check_stacks.py` | Which stacks stay up? |
 | `python3 scripts/sweep_solver.py` | Can the simulated contact forces be trusted? |
 | `python3 scripts/evaluate_grasp.py` | How often does the grasp work, per item? |
